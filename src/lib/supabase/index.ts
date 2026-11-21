@@ -257,6 +257,40 @@ export type {
   AdminClosureQueueRow,
 } from './queries/closure';
 
+// Pending-contract workflows (20260502131450): the six SECURITY DEFINER
+// entry points, the return-evidence upload and the RLS-scoped reads.
+export {
+  RETURN_EVIDENCE_BUCKET,
+  adminGrantLateActivation,
+  merchantConfirmPendingReturn,
+  adminOpenPendingCancellationDecision,
+  adminWithdrawPendingCancellationDecision,
+  adminRejectPendingCancellationDecision,
+  adminCancelExpiredPendingContract,
+  uploadPendingReturnEvidence,
+  getPendingReturnEvidenceUrl,
+  fetchPartyPendingWorkflow,
+  listAdminPendingContracts,
+  fetchAdminPendingContractBundle,
+} from './queries/pendingWorkflows';
+export type {
+  AdminPendingContractBundle,
+  AdminPendingContractListItem,
+  LateActivationReviewRow,
+  PartyLateActivation,
+  PartyPendingWorkflow,
+  PartyReturnConfirmation,
+  PendingCancellationDecisionEventRow,
+  PendingCancellationDecisionRow,
+  PendingReturnConfirmationRow,
+} from './queries/pendingWorkflows';
+export type {
+  ContractClosureActorRow,
+  LateActivationWindowRow,
+  SharedContractEventRow,
+  SharedReturnConfirmationRow,
+} from './types';
+
 // Auth email-link hint (invite / recovery routing) — see authLink.ts.
 export {
   peekAuthLinkHint,

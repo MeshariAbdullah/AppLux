@@ -30,6 +30,8 @@ import { cachedFetch, cacheInvalidate } from '@/lib/cache/memoryCache';
 import { logEvent } from '@/lib/observability/log';
 import { translateError, withSupportId } from '@/lib/errors';
 import { getInitials } from '@/lib/format/initials';
+import { ActiveRentalRouteNotice } from '@/components/rental/ActiveRentalRouteNotice';
+import { useActiveRentalRouteGuard } from '@/lib/useActiveRentalRouteGuard';
 import { isRentalFinalized } from '@/lib/format/rentalFinalization';
 import { useSensitiveFlow } from '@/lib/session/flowGuard';
 import { useI18n, useT } from '@/lib/i18n';
@@ -136,6 +138,18 @@ export default function MerchantDamageNew() {
   const [resolving, setResolving] = useState<boolean>(() =>
     Boolean(supabaseAuth.configured && id && !demoRental),
   );
+  // Direct access (a typed address, a bookmark, a tab left open): the
+  // contract's STORED status is read fresh — not from the page cache,
+  // not from the adapted display status — and only an 'active' rental
+  // may be reported from here. Demo mode has no contract row and is
+  // not guarded.
+  const guard = useActiveRentalRouteGuard(
+    id,
+    Boolean(supabaseAuth.configured && id && !demoRental),
+  );
+  // "Check again" after a failed read: the page's own data is read again
+  // as well, not only the status.
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     if (!supabaseAuth.configured || !id || demoRental) {
@@ -198,7 +212,7 @@ export default function MerchantDamageNew() {
     return () => {
       cancelled = true;
     };
-  }, [supabaseAuth.configured, id, demoRental, navigate]);
+  }, [supabaseAuth.configured, id, demoRental, navigate, reloadKey]);
 
   const rental = liveRental ?? demoRental;
 
@@ -232,6 +246,28 @@ export default function MerchantDamageNew() {
     },
     [],
   );
+
+  // 'missing' — the fresh read returned no row — is a refusal of its own
+  // and takes precedence over anything the page cache still holds.
+  if (
+    id &&
+    (guard.state.phase === 'checking' ||
+      guard.state.phase === 'blocked' ||
+      guard.state.phase === 'missing' ||
+      guard.state.phase === 'error')
+  ) {
+    return (
+      <ActiveRentalRouteNotice
+        contractId={id}
+        title={t('merchant.damage.new.title')}
+        state={guard.state}
+        onRetry={() => {
+          setReloadKey((k) => k + 1);
+          void guard.verify();
+        }}
+      />
+    );
+  }
 
   if (!rental) {
     if (resolving) {
@@ -391,7 +427,24 @@ export default function MerchantDamageNew() {
         // re-read on the WRITE path, immediately before the legally
         // sensitive damage-case insert. Never serve this from cache.
         const contract = await fetchContractById(rental.id);
-        if (!contract) throw new Error('Contract not found for this rental.');
+        // No row any more (removed, or no longer readable): nothing is
+        // created; the guard re-reads and the page says so.
+        if (!contract) {
+          await guard.verify({ soft: true });
+          setSubmitting(false);
+          setConfirmOpen(false);
+          return;
+        }
+        // The same fresh row decides whether the report is still
+        // possible: the page may have been open while the rental was
+        // closed elsewhere. Not active any more — nothing is created;
+        // the guard re-reads and the page says why.
+        if (contract.status !== 'active') {
+          await guard.verify({ soft: true });
+          setSubmitting(false);
+          setConfirmOpen(false);
+          return;
+        }
         const created = await createDamageCase({
           contract_id: contract.id,
           customer_user_id: contract.customer_user_id,

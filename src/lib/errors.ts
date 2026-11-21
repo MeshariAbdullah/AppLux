@@ -157,8 +157,23 @@ export function translateError(
     if (code === 'P0195') return t('errors.otpRequiredForIssue');
     // profiles.national_id is not writable by end users (P0153).
     if (code === 'P0153') return t('errors.unauthorized');
+    // profiles verification / deletion-marker fields are server-written
+    // only (P0103, 20260502130900).
+    if (code === 'P0103') return t('errors.unauthorized');
+    // handover / receipt-confirmation evidence is written by the
+    // server-side functions only (P0118, 20260502131000).
+    if (code === 'P0118') return t('errors.unauthorized');
     if (code === 'P0110') return t('errors.validation'); // empty path guard
     if (code === 'P0114') return t('errors.conflict'); // wrong contract state
+    // Pending-contract deadline and workflows (20260502131400 /
+    // 20260502131450), as the CUSTOMER meets them when activating or
+    // adding receipt evidence: the deadline has passed (P0173), the
+    // amount no longer fits the eligibility (P0162), or the merchant has
+    // confirmed the item's return / a cancellation decision is open
+    // (P0185). Each had only the generic "code" message before.
+    if (code === 'P0173') return t('errors.activationDeadlinePassed');
+    if (code === 'P0162') return t('errors.activationExceedsEligibility');
+    if (code === 'P0185') return t('errors.activationBlocked');
     // P0001 = default RAISE — all current uses are state guards
     // ("already accepted", "not in a signable state").
     if (code === 'P0001') return t('errors.conflict');

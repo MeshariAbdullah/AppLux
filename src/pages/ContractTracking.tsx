@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Header, Screen } from '@/components/layout';
 import { ClosureRequestPanel } from '@/components/rental/ClosureRequestPanel';
+import { PendingWorkflowPanel } from '@/components/rental/PendingWorkflowPanel';
+import { activationDeadline, derivePendingPhase } from '@/lib/pendingContractWorkflows';
 import {
   Button,
   Card,
@@ -201,10 +203,23 @@ export default function ContractTracking() {
         }
         // Bugs 17/19: unfinished receipt documentation — surface the
         // way back into the guided flow's photos step.
+        // Only while the evidence deadline is open: after it the
+        // database refuses every receipt photo and the confirmation
+        // (P0173), so the way back into the photos step is not offered
+        // — the pending-workflow panel below says what applies instead.
         if (
           row.status === 'pending' &&
           !row.receipt_photos_confirmed_at &&
-          fetchedInvoice.scan_token
+          fetchedInvoice.scan_token &&
+          derivePendingPhase({
+            status: row.status,
+            baseDeadline: activationDeadline({
+              startsAt: fetchedInvoice.starts_at,
+              acceptedAt: row.created_at,
+              startDate: row.start_date,
+              endDate: row.end_date,
+            }),
+          }) === 'awaiting_activation'
         ) {
           setResumeToken(fetchedInvoice.scan_token);
         }
@@ -604,6 +619,23 @@ export default function ContractTracking() {
             </div>
           )}
 
+          {/* A cancelled contract was never activated. Say so plainly — the
+              journey below stops after the review stage and must not
+              be read as "still in progress". */}
+          {contract.status === 'cancelled' && (
+            <div
+              className="rounded-xl2 bg-canvas-100 ring-1 ring-canvas-200 p-4 space-y-1.5"
+              data-testid="contract-cancelled-notice"
+            >
+              <div className="text-[13px] font-semibold text-ink-900 leading-tight">
+                {t('track.contract.cancelledNotice.title')}
+              </div>
+              <p className="text-[12px] text-ink-600 leading-relaxed">
+                {t('track.contract.cancelledNotice.body')}
+              </p>
+            </div>
+          )}
+
           {/* Bugs 17/19: the rental cannot start until the receipt
               photos are uploaded + confirmed — this is the resume path
               back into the guided flow's photos step. */}
@@ -915,6 +947,17 @@ export default function ContractTracking() {
                     damage and late-return clauses above — removed. */}
               </Card>
             </section>
+          )}
+
+          {/* Pending-contract workflows: deadline, late-activation
+              window, the merchant's return confirmation (read-only for
+              the customer). */}
+          {liveContract && (
+            <PendingWorkflowPanel
+              role="customer"
+              contractId={liveContract.id}
+              onChanged={() => window.location.reload()}
+            />
           )}
 
           {/* Package 1: closure requests / return declaration / audit */}

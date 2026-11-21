@@ -561,6 +561,120 @@ export type ClosureRequestDbRow = {
   updated_at: string;
 };
 
+// Pending-contract workflows (20260502131400 / 20260502131450) row
+// shapes. All four tables are read-only from the client: they are
+// written by the SECURITY DEFINER functions only.
+export type LateActivationReviewRow = {
+  contract_id: string;
+  granted_by: string;
+  granted_at: string;
+  valid_until: string;
+  reason: string;
+  base_deadline: string;
+  rental_end: string;
+  evidence: unknown;
+};
+
+export type PendingReturnConfirmationRow = {
+  contract_id: string;
+  merchant_id: string;
+  confirmed_by: string;
+  confirmed_at: string;
+  returned_at: string;
+  statement: string;
+  evidence_paths: string[];
+  evidence_objects: unknown;
+  handover_state: unknown;
+};
+
+/** What the two parties of a contract read of a late-activation review
+ *  (view contract_late_activation_windows, 20260502131550): the window's
+ *  dates. The review row itself — administrator and reason — is read by
+ *  administrators only. */
+export type LateActivationWindowRow = Pick<
+  LateActivationReviewRow,
+  'contract_id' | 'granted_at' | 'valid_until' | 'base_deadline' | 'rental_end'
+>;
+
+/** What the two parties read of the merchant's return confirmation (view
+ *  pending_return_confirmations_shared, 20260502131550): time, statement
+ *  and evidence files. The row with its internal snapshots is read by
+ *  administrators only. */
+export type SharedReturnConfirmationRow = Pick<
+  PendingReturnConfirmationRow,
+  'contract_id' | 'confirmed_at' | 'returned_at' | 'statement' | 'evidence_paths'
+>;
+
+/** A contract event as the parties read it (view contract_events_shared,
+ *  20260502131550). No actor id: the actor's role. `note` only where a
+ *  party wrote it, or it is the shareable reason of a cancellation.
+ *  `metadata` holds the allowlisted fields of the event type. */
+export type SharedContractEventRow = {
+  id: string;
+  contract_id: string | null;
+  invoice_id: string | null;
+  request_id: string | null;
+  event: string;
+  from_state: string | null;
+  to_state: string | null;
+  reason: string | null;
+  created_at: string;
+  actor_role: 'customer' | 'merchant' | 'system' | 'administration' | 'other';
+  note: string | null;
+  metadata: Record<string, unknown>;
+};
+
+/** Administrators only (RLS): which administrator cancelled which
+ *  contract, through which decision (20260502131550). The contract row
+ *  the parties read names nobody for a cancellation. */
+export type ContractClosureActorRow = {
+  contract_id: string;
+  closed_by: string;
+  closed_via: 'cancellation_decision';
+  decision_id: string;
+  recorded_at: string;
+};
+
+/** Administrators only (RLS). status 'completed' = approved: the
+ *  contract was cancelled with this decision. */
+export type PendingCancellationDecisionRow = {
+  id: string;
+  contract_id: string;
+  finding: 'not_handed_over' | 'handed_over_and_returned';
+  status: 'open' | 'completed' | 'rejected' | 'withdrawn';
+  opened_by: string;
+  opened_at: string;
+  private_basis: string;
+  evidence: unknown;
+  evidence_fingerprint: string;
+  return_confirmation_id: string | null;
+  completed_by: string | null;
+  completed_at: string | null;
+  review_note: string | null;
+  shareable_reason: string | null;
+  rejected_by: string | null;
+  rejected_at: string | null;
+  rejection_reason: string | null;
+  withdrawn_by: string | null;
+  withdrawn_at: string | null;
+  withdrawal_reason: string | null;
+};
+
+/** Administrators only (RLS). Append-only audit trail. */
+export type PendingCancellationDecisionEventRow = {
+  id: string;
+  decision_id: string;
+  contract_id: string;
+  event: 'opened' | 'approved' | 'rejected' | 'withdrawn';
+  actor: string;
+  occurred_at: string;
+  finding: 'not_handed_over' | 'handed_over_and_returned';
+  internal_note: string;
+  shareable_reason: string | null;
+  evidence_fingerprint: string;
+  details: unknown;
+};
+
 export type ContractEventDbRow = {
   id: string;
   contract_id: string | null;
@@ -716,7 +830,37 @@ export type Database = {
         Update: never;
         Relationships: [];
       };
+      // Pending-contract workflows — read-only from the client.
+      contract_late_activation_reviews: {
+        Row: LateActivationReviewRow;
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      pending_return_confirmations: {
+        Row: PendingReturnConfirmationRow;
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      pending_cancellation_decisions: {
+        Row: PendingCancellationDecisionRow;
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      pending_cancellation_decision_events: {
+        Row: PendingCancellationDecisionEventRow;
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
     };
+    // The three read views for the parties of a contract (20260502131550)
+    // — contract_late_activation_windows, pending_return_confirmations_shared,
+    // contract_events_shared — are read by name like the other relations
+    // that are not listed here; their row types are LateActivationWindowRow,
+    // SharedReturnConfirmationRow and SharedContractEventRow above.
     Views: Record<string, never>;
     Functions: {
       accept_rental_invoice: {
@@ -951,6 +1095,41 @@ export type Database = {
       admin_resolve_closure_request: {
         Args: { p_request_id: string; p_action: 'close' | 'void'; p_note?: string | null };
         Returns: void;
+      };
+      // Pending-contract workflows (20260502131450) — the six entry
+      // points. Each is SECURITY DEFINER and re-checks every rule.
+      admin_grant_late_activation: {
+        Args: { p_contract_id: string; p_reason: string };
+        Returns: string;
+      };
+      merchant_confirm_pending_return: {
+        Args: {
+          p_contract_id: string;
+          p_returned_at: string;
+          p_statement: string;
+          p_evidence_paths: string[];
+        };
+        Returns: string;
+      };
+      admin_open_pending_cancellation_decision: {
+        Args: {
+          p_contract_id: string;
+          p_finding: 'not_handed_over' | 'handed_over_and_returned';
+          p_private_basis: string;
+        };
+        Returns: string;
+      };
+      admin_withdraw_pending_cancellation_decision: {
+        Args: { p_decision_id: string; p_reason: string };
+        Returns: void;
+      };
+      admin_reject_pending_cancellation_decision: {
+        Args: { p_decision_id: string; p_reason: string };
+        Returns: void;
+      };
+      admin_cancel_expired_pending_contract: {
+        Args: { p_decision_id: string; p_shareable_reason: string; p_review_note: string };
+        Returns: ContractStatusDB;
       };
     };
   };

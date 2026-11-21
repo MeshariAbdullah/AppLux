@@ -5,6 +5,7 @@ import { EmptyState, PageSkeleton } from '@/components/ui';
 import { BellIcon } from '@/components/icons';
 import { cn } from '@/lib/cn';
 import { logEvent } from '@/lib/observability/log';
+import { contractClosedNotificationKey } from '@/lib/pendingContractWorkflows';
 import { useI18n, useT } from '@/lib/i18n';
 import {
   getSupabase,
@@ -99,7 +100,14 @@ export default function MerchantNotifications() {
   };
 
   const copyKey = (n: NotificationRow) =>
-    n.type === 'offer_issued' ? 'offerIssued' : n.type;
+    n.type === 'offer_issued'
+      ? 'offerIssued'
+      : // A cancelled contract (administrator decision) arrives as
+        // "contract_closed" with status "cancelled": its own copy —
+        // never the closed-rental wording.
+        (n.type as string) === 'contract_closed'
+        ? contractClosedNotificationKey(n.metadata)
+        : n.type;
 
   const open = (n: NotificationRow) => {
     if (!n.read_at) {

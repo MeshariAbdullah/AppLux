@@ -288,7 +288,14 @@ export default function InvoiceTracking() {
               Replaces the 7-stage RentalJourneyTimeline at this surface.
               Customer-pre-payment view doesn't need the full system-
               of-record granularity. */}
-          <CustomerContinuationStrip currentStep={continuationStep} />
+          {/* Hidden when the linked contract was cancelled: there is
+              nothing to continue, and no stage of the strip (in
+              particular "rental started" / "return and closure") may
+              read as reached. The linked-contract card below shows the
+              cancelled status. */}
+          {contract?.status !== 'cancelled' && (
+            <CustomerContinuationStrip currentStep={continuationStep} />
+          )}
 
           {/* ====== LINKED CONTRACT (small card, only when present) ====== */}
           {contract && (

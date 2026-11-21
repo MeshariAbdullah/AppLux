@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Header, Screen } from '@/components/layout';
 import { ClosureRequestPanel } from '@/components/rental/ClosureRequestPanel';
+import { PendingWorkflowPanel } from '@/components/rental/PendingWorkflowPanel';
+import { merchantActiveRentalActionsOffered } from '@/lib/pendingContractWorkflows';
 import { Button, Card, CardDivider, EmptyState, SectionHeader, StatusChip, type StatusTone } from '@/components/ui';
 import {
   AlertIcon,
@@ -148,6 +150,11 @@ export default function MerchantRentalDetails() {
   );
 
   const [liveRental, setLiveRental] = useState<MerchantRental | null>(null);
+  // The stored status of the live contract row (rental_contracts.status).
+  // The adapted `rental.status` is a display value — a pending contract
+  // reads "due soon" there — so the actions of a running rental are
+  // gated on this one. Null in demo mode, where no row exists.
+  const [liveContractStatus, setLiveContractStatus] = useState<string | null>(null);
   // Raw dispute case row (Phase-1 lifecycle) — drives the dispute
   // banner + ended-via-dispute rendering. Canonical fields only.
   const [disputeCase, setDisputeCase] = useState<DamageCaseRow | null>(null);
@@ -166,6 +173,7 @@ export default function MerchantRentalDetails() {
   useEffect(() => {
     if (!configured || !id || demoRental) {
       setLiveRental(null);
+      setLiveContractStatus(null);
       return;
     }
     let cancelled = false;
@@ -173,6 +181,7 @@ export default function MerchantRentalDetails() {
     // the page never renders rental A while the user is navigating to
     // rental B (Phase 9 follow-up — entity leak fix).
     setLiveRental(null);
+    setLiveContractStatus(null);
     setDisputeCase(null);
     setResolving(true);
     (async () => {
@@ -215,6 +224,7 @@ export default function MerchantRentalDetails() {
       ]);
       if (cancelled) return;
       setDisputeCase(damageCase);
+      setLiveContractStatus(contract.status);
       const customerName = customer?.full_name ?? '—';
       // Data-consistency fix: the headline is the REAL invoice item
       // name (same source the customer sees), not a fabricated label.
@@ -299,6 +309,17 @@ export default function MerchantRentalDetails() {
       : rental.closureStatus === 'closed' || isRentalFinalized(rental)
         ? 'closed'
         : 'active';
+  // Cancelled without ever being activated. Read-only like a closed
+  // rental (closureState is 'closed', so Close / Report damage stay
+  // hidden), but it must never render the success-closure wording, the
+  // "item received" copy or a completed journey.
+  const cancelled = rental.status === 'cancelled';
+  // Close / Report damage: only for a contract whose stored status is
+  // 'active' (in demo mode, where no row exists: as before).
+  const activeRentalActions = merchantActiveRentalActionsOffered({
+    contractStatus: liveRental ? liveContractStatus : null,
+    closureState,
+  });
   // A non-dismissed case on an ended contract means it ended through
   // the dispute path — the success-closure wording must never render.
   // "Ended via dispute" is the LEGACY presentation: a contract ended with
@@ -325,8 +346,11 @@ export default function MerchantRentalDetails() {
   // non-return case parks the journey at the closure stage (current,
   // NOT complete — the rental is disputed, not returned); an active one
   // is in stage 3 (بدء الإيجار); anything pre-approval sits in stage 2.
-  const journeyIdx =
-    closureState === 'closed'
+  // A cancelled contract stops after stage 2 (the customer accepted);
+  // stages 3 and 4 were never reached and none is "current".
+  const journeyIdx = cancelled
+    ? 2
+    : closureState === 'closed'
       ? 4
       : closureState === 'damaged'
         ? 3
@@ -363,7 +387,7 @@ export default function MerchantRentalDetails() {
                 ] as const
               ).map((key, i) => {
                 const done = i < journeyIdx;
-                const current = i === journeyIdx;
+                const current = !cancelled && i === journeyIdx;
                 return (
                   <div key={key} className="contents">
                     {i > 0 && (
@@ -373,7 +397,7 @@ export default function MerchantRentalDetails() {
                           'flex-[0.5] h-[2.5px] mt-3',
                           i <= journeyIdx - 1
                             ? 'bg-green-700'
-                            : i === journeyIdx
+                            : !cancelled && i === journeyIdx
                               ? 'bg-gradient-to-l from-green-700 to-navy-100/60 rtl:bg-gradient-to-r'
                               : 'bg-navy-100/60',
                         )}
@@ -412,7 +436,32 @@ export default function MerchantRentalDetails() {
           </div>
 
           {/* Outcome banner */}
-          {closureState !== 'active' && (
+          {cancelled && (
+            <div
+              className="rounded-xl2 p-3.5 ring-1 flex items-start gap-3 bg-canvas-100 ring-canvas-200"
+              data-testid="rental-cancelled-banner"
+            >
+              <span className="h-10 w-10 shrink-0 rounded-xl grid place-items-center ring-1 bg-white text-ink-600 ring-canvas-200">
+                <AlertIcon size={18} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="text-[13.5px] font-semibold text-ink-900">
+                  {t('merchant.rental.outcome.cancelledTitle')}
+                </div>
+                <div className="mt-0.5 text-[12px] leading-relaxed text-ink-600">
+                  {rental.closedAt
+                    ? t('merchant.rental.outcome.cancelledOn', {
+                        at: formatDate(rental.closedAt, {
+                          dateStyle: 'medium',
+                          timeStyle: 'short',
+                        }),
+                      })
+                    : t('merchant.rental.outcome.cancelledHint')}
+                </div>
+              </div>
+            </div>
+          )}
+          {!cancelled && closureState !== 'active' && (
             <div
               className={cn(
                 'rounded-xl2 p-3.5 ring-1 flex items-start gap-3',
@@ -513,16 +562,20 @@ export default function MerchantRentalDetails() {
                 +966 {rental.customerMobile}
               </div>
             </div>
-            <StatusChip
-              size="sm"
-              tone={rental.customerApproved ? 'success' : 'warn'}
-              dot={false}
-              label={t(
-                rental.customerApproved
-                  ? 'merchant.rental.approval.approved'
-                  : 'merchant.rental.approval.awaiting',
-              )}
-            />
+            {/* Not shown for a cancelled contract: "awaiting the
+                customer" would read as still in progress. */}
+            {!cancelled && (
+              <StatusChip
+                size="sm"
+                tone={rental.customerApproved ? 'success' : 'warn'}
+                dot={false}
+                label={t(
+                  rental.customerApproved
+                    ? 'merchant.rental.approval.approved'
+                    : 'merchant.rental.approval.awaiting',
+                )}
+              />
+            )}
           </div>
 
           {/* M13 rental facts — key/value rows */}
@@ -663,11 +716,24 @@ export default function MerchantRentalDetails() {
 
           {/* Actions */}
           <div className="space-y-2.5 pt-1">
-            {closureState === 'active' && (
+            {/* A contract that was accepted but never activated is not
+                a running rental: closing it "item received" and
+                reporting damage do not apply to it and the database
+                refuses them. The panel below says what does apply. */}
+            {closureState === 'active' && !activeRentalActions && (
+              <p
+                className="text-[12.5px] text-ink-500 leading-relaxed"
+                data-testid="merchant-actions-not-active"
+              >
+                {t('merchant.rental.actions.notActiveHint')}
+              </p>
+            )}
+            {activeRentalActions && (
               <>
                 {/* Design M13: solid NAVY close + red-outlined damage. */}
                 <button
                   type="button"
+                  data-testid="merchant-action-close"
                   onClick={() => navigate(`/merchant/rentals/${rental.id}/close`)}
                   className="flex items-center justify-center gap-2 h-13 w-full rounded-xl2 bg-navy-700 text-white font-bold text-[14.5px] hover:bg-navy-800 transition-colors"
                 >
@@ -676,6 +742,7 @@ export default function MerchantRentalDetails() {
                 </button>
                 <button
                   type="button"
+                  data-testid="merchant-action-damage"
                   onClick={() =>
                     navigate(`/merchant/rentals/${rental.id}/damage/new`)
                   }
@@ -705,10 +772,18 @@ export default function MerchantRentalDetails() {
                 </span>
                 <div className="min-w-0">
                   <div className="text-[13.5px] font-semibold text-ink-900 tracking-tight">
-                    {t('merchant.rental.finalizedBanner.title')}
+                    {t(
+                      cancelled
+                        ? 'merchant.rental.cancelledBanner.title'
+                        : 'merchant.rental.finalizedBanner.title',
+                    )}
                   </div>
                   <p className="mt-1 text-[12px] text-ink-500 leading-relaxed">
-                    {t('merchant.rental.finalizedBanner.hint')}
+                    {t(
+                      cancelled
+                        ? 'merchant.rental.cancelledBanner.hint'
+                        : 'merchant.rental.finalizedBanner.hint',
+                    )}
                   </p>
                 </div>
               </div>
@@ -731,6 +806,17 @@ export default function MerchantRentalDetails() {
                 so they're removed — the Documents card is now the
                 single access point for opening the contract or note. */}
           </div>
+
+          {/* Pending-contract workflows: deadline, late-activation
+              window, and — after the deadline — the merchant's own
+              confirmation that the item is back. */}
+          {liveRental && (
+            <PendingWorkflowPanel
+              role="merchant"
+              contractId={liveRental.id}
+              onChanged={() => window.location.reload()}
+            />
+          )}
 
           {/* Package 1: closure requests / return confirmation / audit */}
           {liveRental && (
@@ -973,6 +1059,8 @@ function eventVisual(key: MerchantRentalTimelineKey): {
       return { icon: <CheckIcon size={14} />, tone: 'bg-canvas-100 text-ink-500' };
     case 'not-handed-over':
       return { icon: <ClockIcon size={14} />, tone: 'bg-warn-50 text-warn-600' };
+    case 'cancelled':
+      return { icon: <AlertIcon size={14} />, tone: 'bg-canvas-100 text-ink-500' };
   }
 }
 

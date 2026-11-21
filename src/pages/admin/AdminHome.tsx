@@ -13,11 +13,22 @@ import {
   adminResolveClosureRequest,
   demoMode,
   listAdminClosureQueue,
+  listAdminPendingContracts,
   listAllDamageCases,
   useSupabaseAuth,
   type AdminClosureQueueRow,
   type DamageCaseRow,
 } from '@/lib/supabase';
+import {
+  adminClosureErrorMessage,
+  isStaleClosureRequestError,
+  type AdminClosureQueueAction,
+} from '@/lib/adminClosureQueue';
+import {
+  activationDeadline,
+  adminQueueBucket,
+  adminQueueNeedsAttention,
+} from '@/lib/pendingContractWorkflows';
 import { adminPhaseLabelKey, adminPhaseTone } from './AdminCases';
 import {
   AlertIcon,
@@ -141,6 +152,7 @@ export default function AdminHome() {
   // Admin handles exceptions — routine undisputed closures never land here.
   const [closureQueue, setClosureQueue] = useState<AdminClosureQueueRow[]>([]);
   const [resolvingClosureId, setResolvingClosureId] = useState<string | null>(null);
+  const [closureErrors, setClosureErrors] = useState<Record<string, string>>({});
   useEffect(() => {
     if (!configured) {
       setClosureQueue([]);
@@ -156,13 +168,63 @@ export default function AdminHome() {
       cancelled = true;
     };
   }, [configured, reloadKey]);
-  const resolveClosure = async (id: string, action: 'close' | 'void') => {
+  // Pending-contract workflows (20260502131450): how many never-
+  // activated contracts wait for an administrator — the deadline has
+  // passed, or a cancellation decision is open. A count only; every
+  // step is taken on the contract's own page. A failed read shows no
+  // number rather than a wrong one.
+  const [pendingAttention, setPendingAttention] = useState<number | undefined>(undefined);
+  useEffect(() => {
+    if (!configured) {
+      setPendingAttention(undefined);
+      return;
+    }
+    let cancelled = false;
+    listAdminPendingContracts()
+      .then((rows) => {
+        if (cancelled) return;
+        setPendingAttention(
+          rows.filter((r) =>
+            adminQueueNeedsAttention(
+              adminQueueBucket({
+                status: r.contract.status,
+                baseDeadline: activationDeadline({
+                  startsAt: r.startsAt,
+                  acceptedAt: r.contract.created_at,
+                  startDate: r.contract.start_date,
+                  endDate: r.contract.end_date,
+                }),
+                lateActivationUntil: r.lateActivation?.valid_until ?? null,
+                hasOpenDecision: r.decisions.some((d) => d.status === 'open'),
+              }),
+            ),
+          ).length,
+        );
+      })
+      .catch(() => {
+        if (!cancelled) setPendingAttention(undefined);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [configured, reloadKey]);
+  // The queue offers "void" only (ADMIN_CLOSURE_QUEUE_ACTIONS): the
+  // database refuses an administrator's closure of a queued contract.
+  // A refusal — also a stale or concurrent one — is shown on the row.
+  const resolveClosure = async (id: string, action: AdminClosureQueueAction) => {
     setResolvingClosureId(id);
+    setClosureErrors((prev) => {
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
     try {
       await adminResolveClosureRequest(id, action);
       setClosureQueue((rows) => rows.filter((r) => r.id !== id));
-    } catch {
-      /* surfaced by the row staying in place; details in diagnostics */
+    } catch (err) {
+      setClosureErrors((prev) => ({ ...prev, [id]: adminClosureErrorMessage(err, t) }));
+      // Resolved or removed by someone else meanwhile: refresh the queue.
+      if (isStaleClosureRequestError(err)) setReloadKey((k) => k + 1);
     } finally {
       setResolvingClosureId(null);
     }
@@ -198,6 +260,14 @@ export default function AdminHome() {
       to: '/admin/cases',
       tone: 'bg-danger-50 text-danger-600 ring-danger-500/20',
       count: openCases.length,
+    },
+    {
+      title: t('admin.home.modules.pendingContracts'),
+      desc: t('admin.home.modules.pendingContractsDesc'),
+      icon: <ClockIcon size={18} />,
+      to: '/admin/pending-contracts',
+      tone: 'bg-warn-50 text-warn-700 ring-warn-500/20',
+      count: pendingAttention,
     },
     {
       title: t('admin.home.modules.limits'),
@@ -566,6 +636,7 @@ export default function AdminHome() {
             <section>
               <SectionHeader title={t('admin.closures.title')} />
               <Card padded className="space-y-2">
+                <div className="text-[12px] text-ink-500">{t('admin.closures.closeUnavailable')}</div>
                 {closureQueue.map((r) => (
                   <div key={r.id} className="space-y-2 py-1.5">
                     <div className="flex items-center justify-between gap-3">
@@ -583,20 +654,29 @@ export default function AdminHome() {
                     <div className="flex gap-2">
                       <Button
                         size="sm"
-                        loading={resolvingClosureId === r.id}
-                        onClick={() => void resolveClosure(r.id, 'close')}
-                      >
-                        {t('admin.closures.close')}
-                      </Button>
-                      <Button
-                        size="sm"
                         variant="secondary"
-                        disabled={resolvingClosureId === r.id}
+                        loading={resolvingClosureId === r.id}
                         onClick={() => void resolveClosure(r.id, 'void')}
                       >
                         {t('admin.closures.void')}
                       </Button>
+                      {/* A pending contract is ended by an administrator
+                          only through a cancellation decision — the way
+                          to that screen, next to the refusal it explains. */}
+                      {r.rental_contracts?.status === 'pending' && (
+                        <Link
+                          to={`/admin/pending-contracts/${r.contract_id}`}
+                          className="inline-flex h-9 items-center rounded-xl px-3.5 text-[13px] font-semibold text-brand-700 ring-1 ring-brand-500/25"
+                        >
+                          {t('admin.closures.openPendingContract')}
+                        </Link>
+                      )}
                     </div>
+                    {closureErrors[r.id] && (
+                      <div role="alert" className="text-[12px] text-danger-600 leading-relaxed">
+                        {closureErrors[r.id]}
+                      </div>
+                    )}
                   </div>
                 ))}
               </Card>

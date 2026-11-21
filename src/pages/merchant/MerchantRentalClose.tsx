@@ -44,6 +44,8 @@ import {
   useSupabaseAuth,
 } from '@/lib/supabase';
 import type { MerchantRental } from '@/lib/data';
+import { ActiveRentalRouteNotice } from '@/components/rental/ActiveRentalRouteNotice';
+import { useActiveRentalRouteGuard } from '@/lib/useActiveRentalRouteGuard';
 
 export default function MerchantRentalClose() {
   const t = useT();
@@ -70,6 +72,14 @@ export default function MerchantRentalClose() {
   const [resolving, setResolving] = useState<boolean>(() =>
     Boolean(configured && id && !demoRental),
   );
+  // Direct access (a typed address, a bookmark, a tab left open): the
+  // contract's STORED status is read fresh — not from the page cache,
+  // not from the adapted display status — and only 'active' may close.
+  // Demo mode has no contract row and is not guarded.
+  const guard = useActiveRentalRouteGuard(id, Boolean(configured && id && !demoRental));
+  // "Check again" after a failed read: the page's own data is read again
+  // as well, not only the status.
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     if (!configured || !id || demoRental) {
@@ -127,7 +137,32 @@ export default function MerchantRentalClose() {
     return () => {
       cancelled = true;
     };
-  }, [configured, id, demoRental]);
+  }, [configured, id, demoRental, reloadKey]);
+
+  // Not after this page's own successful close: the contract is 'ended'
+  // then, and the success summary below is what belongs on screen.
+  // 'missing' — the fresh read returned no row — is a refusal of its own
+  // and takes precedence over anything the page cache still holds.
+  if (
+    !submitted &&
+    id &&
+    (guard.state.phase === 'checking' ||
+      guard.state.phase === 'blocked' ||
+      guard.state.phase === 'missing' ||
+      guard.state.phase === 'error')
+  ) {
+    return (
+      <ActiveRentalRouteNotice
+        contractId={id}
+        title={t('merchant.close.title')}
+        state={guard.state}
+        onRetry={() => {
+          setReloadKey((k) => k + 1);
+          void guard.verify();
+        }}
+      />
+    );
+  }
 
   const rental = liveRental ?? demoRental;
   if (!rental) {
@@ -189,6 +224,16 @@ export default function MerchantRentalClose() {
     setCloseError(null);
     try {
       if (configured) {
+        // The page may have been open for a while: the stored status is
+        // read again before the step is sent. A contract that is no
+        // longer active is not closed from here — the page says why
+        // instead. (A failed read does not stop the step: the database
+        // answers it, and its refusal is shown below.)
+        const check = await guard.verify({ soft: true });
+        if (check.phase === 'blocked' || check.phase === 'missing') {
+          setConfirmOpen(false);
+          return;
+        }
         // Real path goes through the close_rental_contract RPC which
         // atomically: flips contract to 'ended', decrements
         // rental_eligibility.used_amount, and settles the linked note
@@ -225,6 +270,10 @@ export default function MerchantRentalClose() {
         err,
       );
       setCloseError(withSupportId(translateError(err, t), eventId));
+      // A refusal usually means the contract moved on meanwhile (closed
+      // from another device, for instance): re-read it, and if it is no
+      // longer active the page shows that instead of the form.
+      void guard.verify({ soft: true });
     } finally {
       setBusy(false);
     }

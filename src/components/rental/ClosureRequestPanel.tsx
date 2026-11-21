@@ -10,6 +10,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Button, Card, ConfirmSheet, FormField, Sheet, StatusChip, Textarea } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { logEvent } from '@/lib/observability/log';
+import { closureGuardErrorKey } from '@/lib/pendingContractWorkflows';
 import {
   confirmContractClosure,
   fetchContractById,
@@ -90,7 +91,12 @@ export function ClosureRequestPanel({ role, contractId, onChanged }: Props) {
         return true;
       } catch (err) {
         logEvent('rpc_failure', 'warn', { op }, err);
-        setError(t('closure.errors.action'));
+        // A refusal by the guards of 20260502131450 says which rule
+        // applied; the state is re-read, because it usually means the
+        // contract moved on. Anything else keeps the general message.
+        const guardKey = closureGuardErrorKey(err);
+        setError(t(guardKey ?? 'closure.errors.action'));
+        if (guardKey) void load().then(() => setError(t(guardKey)));
         return false;
       } finally {
         setActing(false);
@@ -113,6 +119,7 @@ export function ClosureRequestPanel({ role, contractId, onChanged }: Props) {
       !showNonHandoverCta &&
       !showDeclareCta &&
       contractStatus !== 'ended' &&
+      contractStatus !== 'cancelled' &&
       timeline.length === 0)
   ) {
     return null;
@@ -129,6 +136,11 @@ export function ClosureRequestPanel({ role, contractId, onChanged }: Props) {
             label={t(`closure.reason.${closureReason}`)}
           />
         )}
+        {/* Cancelled is its own outcome — never a closure reason, never
+            "returned". */}
+        {contractStatus === 'cancelled' && (
+          <StatusChip tone="neutral" dot label={t('status.contract.cancelled')} />
+        )}
       </div>
 
       {error && (
@@ -141,6 +153,16 @@ export function ClosureRequestPanel({ role, contractId, onChanged }: Props) {
       {contractStatus === 'ended' && closureReason && (
         <div className="space-y-1 text-[12.5px] text-ink-600">
           {closureVia && <div>{t(`closure.via.${closureVia}`)}</div>}
+          {closureNote && <div className="text-ink-500">{closureNote}</div>}
+        </div>
+      )}
+
+      {/* Cancelled summary: the outcome and the reason recorded with
+          it (rental_contracts.closure_note). No return / closure-via
+          wording — those describe a rental that took place. */}
+      {contractStatus === 'cancelled' && (
+        <div className="space-y-1 text-[12.5px] text-ink-600">
+          <div>{t('closure.cancelled.summary')}</div>
           {closureNote && <div className="text-ink-500">{closureNote}</div>}
         </div>
       )}

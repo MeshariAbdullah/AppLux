@@ -5,6 +5,7 @@
 // the contract's parties (admins read all).
 // =====================================================================
 import { requireSupabase } from '../client';
+import type { SharedContractEventRow } from '../types';
 
 export type ClosureRequestKind = 'non_handover' | 'return_declared';
 export type ClosureRequestStatus =
@@ -32,19 +33,10 @@ export type ClosureRequestRow = {
   created_at: string;
 };
 
-export type ContractEventRow = {
-  id: string;
-  contract_id: string | null;
-  invoice_id: string | null;
-  request_id: string | null;
-  actor_user_id: string | null;
-  event: string;
-  from_state: string | null;
-  to_state: string | null;
-  reason: string | null;
-  note: string | null;
-  created_at: string;
-};
+/** A contract event as the parties read it: the view
+ *  contract_events_shared (20260502131550). It carries the actor's ROLE,
+ *  never an id; an administrator's note is not in it. */
+export type ContractEventRow = SharedContractEventRow;
 
 /** Merchant cancels their own issued/viewed offer (idempotent). */
 export async function merchantCancelRentalOffer(invoiceId: string): Promise<void> {
@@ -137,14 +129,20 @@ export async function fetchLiveClosureRequest(
   return (data as ClosureRequestRow | null) ?? null;
 }
 
-/** Full audit timeline for a contract (RLS: parties + admin). */
+/** The contract's timeline as its parties may read it. Read from the
+ *  view contract_events_shared (20260502131550): every event of the
+ *  contract, administrative ones included, without the actor's id and
+ *  without an administrator's note. The table contract_events returns
+ *  the parties' and the platform's own rows only. */
 export async function listContractEvents(
   contractId: string,
 ): Promise<ContractEventRow[]> {
   const sb = requireSupabase();
   const { data, error } = await sb
-    .from('contract_events')
-    .select('*')
+    .from('contract_events_shared')
+    .select(
+      'id, contract_id, invoice_id, request_id, event, from_state, to_state, reason, created_at, actor_role, note, metadata',
+    )
     .eq('contract_id', contractId)
     .order('created_at', { ascending: true });
   if (error) throw error;

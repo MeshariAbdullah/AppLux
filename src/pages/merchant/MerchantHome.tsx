@@ -47,8 +47,9 @@ const MERCHANT_DATA_TIMEOUT_MS = 12_000;
 // duplicates them.
 //
 // Stat derivations (all from the queries this page already ran):
-//   * active rentals    — adapted contracts with status ≠ returned
-//                         (same definition the old overview tile used)
+//   * active rentals    — adapted contracts with status ≠ returned and
+//                         ≠ cancelled (a cancelled contract was never
+//                         activated; it is not an active rental)
 //   * awaiting review   — issued invoices count (demo: approvals queue)
 //   * returns this week — non-returned contracts with end_date within
 //                         the next 7 days (client-side date math only)
@@ -221,7 +222,10 @@ export default function MerchantHome() {
     [merchantRentals],
   );
   const activeCount = useMemo(
-    () => merchantRentals.filter((r) => r.status !== 'returned').length,
+    () =>
+      merchantRentals.filter(
+        (r) => r.status !== 'returned' && r.status !== 'cancelled',
+      ).length,
     [merchantRentals],
   );
   const pendingCount = livePendingInvoices ?? merchantApprovals.length;
@@ -234,7 +238,8 @@ export default function MerchantHome() {
     const now = Date.now();
     const week = now + 7 * 86_400_000;
     return merchantRentals.filter((r) => {
-      if (r.status === 'returned') return false;
+      // No return is due under a returned or a cancelled contract.
+      if (r.status === 'returned' || r.status === 'cancelled') return false;
       const end = new Date(r.endDate).getTime();
       return !Number.isNaN(end) && end >= now && end <= week;
     }).length;

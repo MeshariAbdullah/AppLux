@@ -199,8 +199,10 @@ function mapInvoiceStatus(status: DBInvoiceStatus): UIInvoiceStatus {
   return 'due';
 }
 
-function mapContractStatus(status: ContractStatusDB): UIContractStatus {
-  if (status === 'cancelled') return 'ended';
+// A cancelled contract keeps its own UI status. It used to be folded
+// into 'ended', which made every downstream surface treat a contract
+// that was never activated as a finished rental.
+export function mapContractStatus(status: ContractStatusDB): UIContractStatus {
   return status;
 }
 
@@ -310,8 +312,12 @@ const DB_TO_RENTAL_CATEGORY: Record<RentalCategoryDB, MerchantRentalCategory> = 
   bisht: 'bisht',
 };
 
-function deriveRentalStatus(row: RentalContractRow): MerchantRentalStatus {
-  if (row.status === 'ended' || row.status === 'cancelled') return 'returned';
+export function deriveRentalStatus(row: RentalContractRow): MerchantRentalStatus {
+  // Cancelled is NOT returned: the contract was cancelled without
+  // ever being activated. It gets its own status so no label, counter
+  // or filter can read it as a returned or completed rental.
+  if (row.status === 'cancelled') return 'cancelled';
+  if (row.status === 'ended') return 'returned';
   const today = new Date();
   const end = new Date(row.end_date);
   const days = Math.round((end.getTime() - today.getTime()) / 86_400_000);
@@ -421,7 +427,11 @@ export function adaptContractToMerchantRental(
   // as such, and a legacy / unspecified close (NULL reason — e.g. rows
   // ended by the pre-D-1 dispute trigger) reads as a neutral close.
   const closureReason = row.closure_reason ?? null;
-  if (row.ended_at) {
+  if (row.status === 'cancelled') {
+    // A cancelled contract never reads as returned or as an ordinary
+    // close — whatever closure_reason happens to hold.
+    if (row.ended_at) timeline.push({ key: 'cancelled', at: row.ended_at });
+  } else if (row.ended_at) {
     if (closureReason === 'returned' || closureReason === 'returned_early') {
       timeline.push({ key: 'returned', at: row.ended_at });
     } else if (closureReason === 'not_handed_over') {

@@ -139,7 +139,14 @@ export function deriveJourneyFromContract(
   const startDate = new Date(contract.start_date);
   const endDate = new Date(contract.end_date);
 
-  const closed = contract.status === 'ended' || contract.status === 'cancelled';
+  // A cancelled contract was never activated: only the two stages the
+  // platform recorded (offer issued, customer review) are completed.
+  // It is NOT "closed" in the sense of this journey — that would mark
+  // the start, tracking and return stages as done.
+  if (contract.status === 'cancelled') {
+    return cancelledJourney(RENTAL_STAGES, requestAt);
+  }
+  const closed = contract.status === 'ended';
   const inReturnWindow =
     !closed &&
     contract.status === 'active' &&
@@ -213,6 +220,9 @@ export function deriveJourneyFromUIContract(
   note?: { status?: 'signed' | 'pending' | 'defaulted' } | null,
 ): JourneyStep[] {
   const requestAt = invoice?.issuedAt ?? null;
+  if (contract.status === 'cancelled') {
+    return cancelledJourney(RENTAL_STAGES, requestAt);
+  }
   const today = new Date();
   const start = new Date(contract.startDate);
   const end = new Date(contract.endDate);
@@ -286,6 +296,11 @@ export function deriveJourneyFromUIContract(
  * Closure flags + status string drive everything.
  */
 export function deriveJourneyFromMerchantRental(rental: MerchantRental): JourneyStep[] {
+  // closureStatus is 'closed' for a cancelled contract too (it is
+  // read-only), so the status has to be checked first.
+  if (rental.status === 'cancelled') {
+    return cancelledJourney(RENTAL_STAGES, rental.startDate);
+  }
   const closed = rental.status === 'returned' || rental.closureStatus === 'closed';
   const inReturnWindow =
     !closed && (rental.status === 'due-soon' || rental.status === 'overdue');
@@ -390,14 +405,17 @@ export const SIMPLE_STAGES: JourneyStageKey[] = [
   'closure',
 ];
 
-export type SimpleJourneyCurrent = 'review' | 'started' | 'closed';
+export type SimpleJourneyCurrent = 'review' | 'started' | 'closed' | 'cancelled';
 
 /**
  * Build the four-step journey from the current macro state:
  *   'review'  — offer issued, awaiting/undergoing customer review
  *               (invoice issued/viewed, or contract still pending)
  *   'started' — contract active
- *   'closed'  — ended / cancelled / returned / damage-closed
+ *   'closed'  — ended / returned / damage-closed
+ *   'cancelled' — cancelled without ever being activated: the offer
+ *               and the customer's review are recorded; the start and
+ *               the closure stages stay unreached
  */
 export function deriveSimpleJourney(input: {
   current: SimpleJourneyCurrent;
@@ -408,6 +426,9 @@ export function deriveSimpleJourney(input: {
    *  the default copy (documented return). */
   closureDescriptionKey?: string | null;
 }): JourneyStep[] {
+  if (input.current === 'cancelled') {
+    return cancelledJourney(SIMPLE_STAGES, input.requestAt ?? null);
+  }
   const idx = input.current === 'review' ? 1 : input.current === 'started' ? 2 : 3;
   const closed = input.current === 'closed';
   return SIMPLE_STAGES.map((stage, i): JourneyStep => {
@@ -445,9 +466,33 @@ export function deriveSimpleJourney(input: {
 export function simpleCurrentFromUIContract(
   status: UIContractStatus,
 ): SimpleJourneyCurrent {
+  if (status === 'cancelled') return 'cancelled';
   if (status === 'ended') return 'closed';
   if (status === 'active') return 'started';
   return 'review';
+}
+
+/**
+ * Journey of a contract that was CANCELLED without ever being
+ * activated. Only what the platform recorded is completed: the offer
+ * was issued and the customer reviewed and accepted it. Every later stage — start,
+ * tracking, return, closure — stays 'pending' (never reached), and no
+ * stage is 'active'. A cancelled contract is never shown as started,
+ * returned or completed.
+ */
+function cancelledJourney(
+  stages: JourneyStageKey[],
+  requestAt: string | null,
+): JourneyStep[] {
+  return stages.map((stage): JourneyStep => {
+    if (stage === 'request') {
+      return { stage, status: 'completed', at: requestAt };
+    }
+    if (stage === 'review') {
+      return { stage, status: 'completed', at: null };
+    }
+    return { stage, status: 'pending', at: null };
+  });
 }
 
 /**

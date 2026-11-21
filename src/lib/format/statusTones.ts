@@ -51,6 +51,8 @@ export function rentalStatusTone(status: MerchantRentalStatus): StatusTone {
   if (status === 'overdue') return 'danger';
   if (status === 'due-soon') return 'warn';
   if (status === 'returned') return 'neutral';
+  // Cancelled without ever being activated — neutral, never "success".
+  if (status === 'cancelled') return 'neutral';
   return 'success';
 }
 
@@ -94,9 +96,9 @@ export function overdueBucketTone(b: AdminOverdueBucket): StatusTone {
 }
 
 /**
- * Status LABEL key for a merchant rental chip. The internal status stays
- * 'returned' for every finalised contract (finalisation logic depends on
- * it), but the label may only say "مُرجَع" when the server-derived closure
+ * Status LABEL key for a merchant rental chip. The internal status is
+ * 'returned' for every ENDED contract and 'cancelled' for a cancelled
+ * one; the label may only say "مُرجَع" when the server-derived closure
  * reason documents a return. `undefined` reason = demo seed → unchanged;
  * `null` = live row with no documented return → neutral "closed";
  * not_handed_over → its own label. (D-1 UI consistency, Package 2.)
@@ -105,6 +107,11 @@ export function rentalStatusLabelKey(rental: {
   status: string;
   closureReason?: 'returned' | 'returned_early' | 'not_handed_over' | null;
 }): string {
+  // A cancelled contract has exactly one label, whatever closure reason
+  // the row carries. It must never fall through to "returned"/"closed".
+  if (rental.status === 'cancelled') {
+    return 'merchant.rentals.status.cancelled';
+  }
   if (rental.status !== 'returned' || rental.closureReason === undefined) {
     return `merchant.rentals.status.${rental.status}`;
   }

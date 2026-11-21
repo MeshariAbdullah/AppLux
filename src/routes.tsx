@@ -113,6 +113,12 @@ const AdminUsers = lazyWithReload(() => import('@/pages/admin/AdminUsers'));
 const AdminUserDetails = lazyWithReload(() => import('@/pages/admin/AdminUserDetails'));
 const AdminCases = lazyWithReload(() => import('@/pages/admin/AdminCases'));
 const AdminCaseDetails = lazyWithReload(() => import('@/pages/admin/AdminCaseDetails'));
+const AdminPendingContracts = lazyWithReload(
+  () => import('@/pages/admin/AdminPendingContracts'),
+);
+const AdminPendingContractDetails = lazyWithReload(
+  () => import('@/pages/admin/AdminPendingContractDetails'),
+);
 const AdminModulePlaceholder = lazyWithReload(() => import('@/pages/admin/AdminModulePlaceholder'));
 
 function RequireCustomer({ children }: { children: ReactElement }) {
@@ -508,6 +514,24 @@ export function AppRoutes() {
           element={
             <RequireRole role="admin" fallback="/welcome">
               <AdminCaseDetails />
+            </RequireRole>
+          }
+        />
+        {/* Pending-contract workflows (20260502131450): never-activated
+            contracts and the administrator's decisions on them. */}
+        <Route
+          path="/admin/pending-contracts"
+          element={
+            <RequireRole role="admin" fallback="/welcome">
+              <AdminPendingContracts />
+            </RequireRole>
+          }
+        />
+        <Route
+          path="/admin/pending-contracts/:id"
+          element={
+            <RequireRole role="admin" fallback="/welcome">
+              <AdminPendingContractDetails />
             </RequireRole>
           }
         />

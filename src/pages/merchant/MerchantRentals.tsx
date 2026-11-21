@@ -446,7 +446,9 @@ function RentalCard({ rental }: { rental: MerchantRental }) {
   const { formatCurrency, formatDate } = useI18n();
   const tone = toneForStatus(rental.status);
   const days = rentalPeriodDays(rental.startDate, rental.endDate);
-  const returned = rental.status === 'returned';
+  const cancelled = rental.status === 'cancelled';
+  // Dimmed like every finalised row; the chip carries the distinction.
+  const dimmed = rental.status === 'returned' || cancelled;
   return (
     <CardLink
       to={rental.id ? `/merchant/rentals/${rental.id}` : null}
@@ -455,7 +457,7 @@ function RentalCard({ rental }: { rental: MerchantRental }) {
       <div
         className={cn(
           'rounded-[14px] bg-white ring-1 ring-beige-200 px-[18px] py-4 space-y-2 transition-transform active:scale-[0.995]',
-          returned && 'opacity-85',
+          dimmed && 'opacity-85',
         )}
       >
         <div className="flex items-center justify-between gap-3">
@@ -476,10 +478,16 @@ function RentalCard({ rental }: { rental: MerchantRental }) {
           {' · '}
           <span className="num">{formatCurrency(rental.monthlyAmount)}</span>
           {' · '}
-          {rental.status === 'overdue'
-            ? t('merchant.home.feed.overdueSince', { date: formatDate(rental.endDate) })
-            : t('merchant.home.feed.dueOn', { date: formatDate(rental.endDate) })}
-          {' · '}
+          {/* No "return on …" for a cancelled contract: it was never
+              activated, so no return is due under it. */}
+          {!cancelled && (
+            <>
+              {rental.status === 'overdue'
+                ? t('merchant.home.feed.overdueSince', { date: formatDate(rental.endDate) })
+                : t('merchant.home.feed.dueOn', { date: formatDate(rental.endDate) })}
+              {' · '}
+            </>
+          )}
           {t('merchant.rentals.rentalPeriod', { count: days })}
         </div>
       </div>

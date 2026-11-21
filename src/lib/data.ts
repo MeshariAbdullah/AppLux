@@ -31,7 +31,10 @@ export type Invoice = {
   scanToken?: string | null;
 };
 
-export type ContractStatus = 'active' | 'pending' | 'ended';
+// 'cancelled' is its own status: a contract cancelled without ever
+// becoming active. It is NEVER folded into 'ended' — an ended contract
+// may read as a return; a cancelled one never does.
+export type ContractStatus = 'active' | 'pending' | 'ended' | 'cancelled';
 export type Contract = {
   id: string;
   title: string;
@@ -610,7 +613,16 @@ export const SEED_SCANS: ScannedPackage[] = [
 ];
 
 export type MerchantRentalCategory = 'dress' | 'bag' | 'watch' | 'bisht';
-export type MerchantRentalStatus = 'active' | 'due-soon' | 'overdue' | 'returned';
+// 'cancelled' — the contract was cancelled without ever being
+// activated. Distinct from 'returned' on purpose: no rental was active
+// under it, and it must never be counted or labelled as a return or as
+// a completed rental.
+export type MerchantRentalStatus =
+  | 'active'
+  | 'due-soon'
+  | 'overdue'
+  | 'returned'
+  | 'cancelled';
 export type MerchantRentalDocState = 'draft' | 'ready' | 'sent' | 'signed';
 export type MerchantNafithState = 'pending' | 'submitted' | 'approved';
 export type MerchantClosureStatus = 'active' | 'closed' | 'damaged';
@@ -628,7 +640,9 @@ export type MerchantRentalTimelineKey =
   /** Contract ended with no documented return (legacy / unspecified). */
   | 'closed'
   /** Contract closed through the mutual non-handover path. */
-  | 'not-handed-over';
+  | 'not-handed-over'
+  /** Contract cancelled without ever being activated. */
+  | 'cancelled';
 export type MerchantRentalTimelineEvent = {
   key: MerchantRentalTimelineKey;
   at: string;

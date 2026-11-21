@@ -10,8 +10,9 @@ import type { MerchantRental } from '@/lib/data';
 //
 //   * `closureStatus` is 'closed' or 'damaged' (adapter or demo store
 //     populated), OR
-//   * `status` is 'returned' (deriveRentalStatus maps DB status
-//     'ended' + 'cancelled' → 'returned')
+//   * `status` is 'returned' (DB status 'ended') or 'cancelled' (DB
+//     status 'cancelled' — a contract cancelled without ever being
+//     activated; finalised, but never "returned")
 //
 // Consumers:
 //   - MerchantRentalDetails: hide Close + Damage action buttons; show
@@ -25,7 +26,7 @@ export function isRentalFinalized(rental: MerchantRental): boolean {
   if (rental.closureStatus === 'closed' || rental.closureStatus === 'damaged') {
     return true;
   }
-  if (rental.status === 'returned') {
+  if (rental.status === 'returned' || rental.status === 'cancelled') {
     return true;
   }
   return false;

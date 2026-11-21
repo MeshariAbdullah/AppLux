@@ -125,7 +125,10 @@
     "disputeNotFound": "Case not found.",
     "otpRequiredForIssue": "Issuing the offer requires a successful customer verification code. Complete the verification step and try again.",
     "disputeResponseWindowClosed": "The response window for this claim has closed. Non-response is documented in the case record and the case proceeds on the available information.",
-    "settlementOverCap": "The settlement offer cannot exceed the original item value."
+    "settlementOverCap": "The settlement offer cannot exceed the original item value.",
+    "activationDeadlinePassed": "The activation deadline of this contract has passed. It can no longer be activated, and its receipt photos can no longer be added or changed.",
+    "activationExceedsEligibility": "The contract cannot be activated because its amount exceeds the available rental balance.",
+    "activationBlocked": "This contract can no longer be activated: the merchant has recorded that the item is back, or an administrative decision on it is open."
   },
   "suspension": {
     "banner": {
@@ -824,6 +827,10 @@
     "contract_closed": {
       "title": "Rental contract closed",
       "body": "The rental was closed and your record and eligibility were updated per the recorded closure reason."
+    },
+    "contract_cancelled": {
+      "title": "Contract cancelled",
+      "body": "The contract was cancelled by an administrative decision without ever being activated. Open the contract to read the recorded reason."
     }
   },
   "profile": {
@@ -1337,7 +1344,11 @@
       "documentedContract": "Documented rental contract",
       "viewContract": "View contract",
       "documentedChip": "Documented",
-      "contractPendingDoc": "The contract will be available after documentation is complete"
+      "contractPendingDoc": "The contract will be available after documentation is complete",
+      "cancelledNotice": {
+        "title": "This contract was cancelled",
+        "body": "The contract was cancelled without being activated. If a reason was recorded, it appears in the closure section below."
+      }
     },
     "note": {
       "principal": "Principal amount",
@@ -1865,7 +1876,8 @@
         "overdue": "Overdue",
         "returned": "Returned",
         "closed": "Closed",
-        "not-handed-over": "Closed — not handed over"
+        "not-handed-over": "Closed — not handed over",
+        "cancelled": "Cancelled"
       },
       "filterReview": "Customer review",
       "reviewStart": "Starts {date}"
@@ -1944,7 +1956,8 @@
         "due-reminder": "Payment reminder sent",
         "returned": "Item returned",
         "closed": "Contract closed",
-        "not-handed-over": "Contract closed — item never handed over"
+        "not-handed-over": "Contract closed — item never handed over",
+        "cancelled": "Contract cancelled — never activated"
       },
       "actions": {
         "openContract": "Open contract details",
@@ -1952,7 +1965,8 @@
         "backToRental": "Back to rental",
         "close": "Close rental · item received",
         "reportDamage": "Report damage or non-return",
-        "openDamageCase": "Open damage case"
+        "openDamageCase": "Open damage case",
+        "notActiveHint": "This contract has not been activated, so it is not a running rental: closing it as \"item received\" and reporting damage or non-return are available only once the rental is active. The section below shows what applies now."
       },
       "outcome": {
         "closedTitle": "Rental closed",
@@ -1960,7 +1974,10 @@
         "closedOn": "Closed on {at}",
         "damagedTitle": "Damage case opened",
         "damagedHint": "This rental has an open damage case under review.",
-        "openCase": "Open case"
+        "openCase": "Open case",
+        "cancelledTitle": "Contract cancelled",
+        "cancelledHint": "This contract was cancelled without being activated.",
+        "cancelledOn": "Cancelled on {at}. The contract was never activated."
       },
       "finalizedBanner": {
         "title": "Contract closed",
@@ -2005,6 +2022,42 @@
       "info": {
         "item": "Rented item",
         "itemValue": "Original item value"
+      },
+      "cancelledBanner": {
+        "title": "Contract cancelled",
+        "hint": "This contract was cancelled without being activated. No further actions can be taken. The contract and its history remain viewable above."
+      },
+      "routeGuard": {
+        "checking": "Checking the contract's current state",
+        "back": "Back to contract details",
+        "retry": "Check again",
+        "backToList": "Back to rentals",
+        "missing": {
+          "title": "This contract could not be found",
+          "body": "The contract no longer exists or you no longer have access to it, so this step is not available. Nothing was changed."
+        },
+        "unverified": {
+          "title": "The contract's current state could not be checked",
+          "body": "This step is offered only for a rental that is running right now. Its state could not be read, so the step is not available at the moment. Check your connection and try again."
+        },
+        "blocked": {
+          "pending": {
+            "title": "This contract has not been activated",
+            "body": "Closing a rental as \"item received\" and reporting damage or non-return apply to a running rental only. This contract was accepted but never activated. The contract's page shows what applies to it now."
+          },
+          "cancelled": {
+            "title": "This contract was cancelled",
+            "body": "The contract was cancelled without ever being activated. There is no running rental to close and nothing to report against it."
+          },
+          "ended": {
+            "title": "This rental is no longer running",
+            "body": "The rental has already ended, so it cannot be closed again and a new report cannot be opened from here. The contract's page shows how it ended."
+          },
+          "unknown": {
+            "title": "This step is not available for this contract",
+            "body": "The contract is not a running rental. The contract's page shows its current state."
+          }
+        }
       }
     },
     "approvals": {
@@ -2545,7 +2598,9 @@
         "auditDesc": "System-wide activity and trails.",
         "support": "Support",
         "supportDesc": "Customer and merchant tickets.",
-        "comingSoon": "Coming soon"
+        "comingSoon": "Coming soon",
+        "pendingContracts": "Pending contracts",
+        "pendingContractsDesc": "Late activation and cancellation decisions."
       },
       "footerNote": {
         "title": "Operations only",
@@ -3102,8 +3157,16 @@
     },
     "closures": {
       "title": "Exceptional closure requests",
-      "close": "Close contract",
-      "void": "Void request"
+      "void": "Void request",
+      "closeUnavailable": "A contract cannot be closed from this queue. An active rental is closed by the merchant's confirmation that the item was returned. Voiding sets the request aside; the contract stays as it is.",
+      "errors": {
+        "activeNeedsMerchant": "This rental cannot be closed by an administrator. It is closed when the merchant confirms that the item was returned.",
+        "pendingNeedsDecision": "This contract has not started and cannot be closed from the closure request.",
+        "handoverEvidence": "Handover evidence is recorded for this contract, so it cannot be closed as not handed over.",
+        "alreadyResolved": "This request has already been resolved. The list has been refreshed.",
+        "notFound": "This request no longer exists. The list has been refreshed."
+      },
+      "openPendingContract": "Open the pending contract"
     }
   },
   "offer": {
@@ -3359,7 +3422,11 @@
     "title": "Closure & requests",
     "errors": {
       "load": "Could not load closure state. Try again.",
-      "action": "Action failed. Try again."
+      "action": "Action failed. Try again.",
+      "handoverEvidence": "This contract cannot be closed as never handed over: handover evidence is recorded for it.",
+      "mutualOnly": "A contract is closed as never handed over only when one party requests it and the other party confirms it.",
+      "activeNeedsMerchant": "An active rental is closed only by the merchant's own confirmation that the item was returned.",
+      "pendingNeedsDecision": "This contract has not started. An administrator ends it only through a cancellation decision."
     },
     "reason": {
       "returned": "Returned on schedule",
@@ -3436,7 +3503,303 @@
       "closure_request_voided": "Closure request voided",
       "auto_closure_blocked": "Automatic closure blocked",
       "auto_closure_executed": "Automatic procedural closure (no response)",
-      "contract_closed": "Contract closed"
+      "contract_closed": "Contract closed",
+      "pending_contract_cancelled": "Contract cancelled by administrative decision",
+      "late_activation_granted": "A late-activation window was granted",
+      "pending_return_confirmed": "Merchant confirmed the item is back with them"
+    },
+    "cancelled": {
+      "summary": "The contract was cancelled without being activated."
+    }
+  },
+  "pendingWorkflows": {
+    "retry": "Try again",
+    "party": {
+      "title": "Activation and deadline",
+      "loadError": "Could not load the activation state of this contract.",
+      "evidenceOpenError": "The evidence file could not be opened: no secure link was issued for it. Try again. If it keeps failing, the file may no longer be in storage.",
+      "resumeActivation": "Complete the activation",
+      "refreshPage": "Refresh the page",
+      "state": {
+        "awaiting_activation": {
+          "chip": "Awaiting activation",
+          "customer": "This contract is accepted and not yet activated. Complete the receipt photos and the activation before {at}. After that time the activation closes.",
+          "merchant": "This contract is accepted and not yet activated. The customer can activate it until {at}."
+        },
+        "late_window": {
+          "chip": "Late-activation window",
+          "customer": "The activation deadline had passed. The platform administration has opened one late-activation window: you can activate this contract until {at}. There is no second window.",
+          "merchant": "The activation deadline had passed. The platform administration has opened one late-activation window: the customer can activate this contract until {at}."
+        },
+        "expired": {
+          "chip": "Deadline passed",
+          "customer": "The activation deadline passed on {at} and the contract was not activated. It stays pending until it is settled. Nothing is cancelled automatically: either you and the merchant both confirm that the item was never handed over (section below), or the platform administration decides.",
+          "merchant": "The activation deadline passed on {at} and the contract was not activated. It stays pending until it is settled. Nothing is cancelled automatically: either you and the customer both confirm that the item was never handed over (section below), or the platform administration decides."
+        },
+        "expired_return_confirmed": {
+          "chip": "Awaiting administrative decision",
+          "customer": "The merchant has recorded that the item is back with them. This contract can no longer be activated. The platform administration reviews the record and decides on the cancellation; you will be notified.",
+          "merchant": "You have recorded that the item is back with you. This contract can no longer be activated. The platform administration reviews the record and decides on the cancellation; you will be notified."
+        }
+      },
+      "confirmation": {
+        "title": "Merchant's confirmation that the item is back",
+        "returnedAt": "Item came back on",
+        "confirmedAt": "Recorded on",
+        "file": "Evidence file {n}",
+        "permanent": "This record is permanent. It does not cancel the contract by itself."
+      },
+      "confirmReturn": {
+        "hint": "Was the item handed over and has it come back to you, although the contract was never activated? Record it with evidence. The platform administration then decides on the cancellation.",
+        "cta": "The item is back with me — record it",
+        "sheetTitle": "Confirm that the item is back",
+        "sheetBody": "Record when the item came back, describe what happened, and attach one to four evidence photos. The confirmation does not cancel the contract: an administrator reviews it and decides.",
+        "returnedAtLabel": "When the item came back",
+        "statementLabel": "Your statement",
+        "statementHint": "At least 10 characters. The customer can read this statement.",
+        "evidenceLabel": "Evidence photos",
+        "evidenceHint": "One to four photos: JPEG, PNG or WebP only, up to 10 MB each. PDF and other file types are not accepted. A stored file cannot be replaced or removed.",
+        "evidenceStored": "Stored",
+        "evidenceRemove": "Remove",
+        "evidenceAdd": "Add photo",
+        "acknowledge": "I confirm that the item is back with me. I understand that this confirmation is permanent, cannot be changed or withdrawn, and that the contract can no longer be activated afterwards.",
+        "submit": "Record the confirmation"
+      }
+    },
+    "validation": {
+      "tooShort": "Write at least 10 characters.",
+      "returnedAtRequired": "Choose the date and time the item came back.",
+      "returnedAtFuture": "The time the item came back cannot be in the future.",
+      "returnedAtBeforeAcceptance": "The item cannot have come back before the contract was accepted.",
+      "evidenceRequired": "Attach at least one evidence photo.",
+      "evidenceTooMany": "Attach at most four evidence photos.",
+      "evidenceType": "Only JPEG, PNG and WebP photos are accepted. PDF, HEIC and other file types cannot be stored as evidence.",
+      "evidenceSize": "Each file must be between 1 byte and 10 MB.",
+      "acknowledgeRequired": "Tick the confirmation to continue."
+    },
+    "unavailable": {
+      "merchantOnly": "Only the merchant of this contract can record that the item is back.",
+      "notPending": "This contract is no longer pending; this step does not apply.",
+      "returnAlreadyConfirmed": "The return of this item is already recorded.",
+      "deadlineNotPassed": "Not available yet: the activation deadline has not passed. Until then the ordinary activation applies.",
+      "adminOnly": "Only an administrator can take this step.",
+      "adminIsParty": "You are a party to this contract (the customer, the merchant's owner, or the person who confirmed the return). A party takes no administrative step on its own contract; another administrator has to act.",
+      "lateAlreadyGranted": "A late-activation window was already opened for this contract. There is only one.",
+      "returnConfirmedNoActivation": "The merchant has confirmed that the item is back. The contract can no longer be activated, so no window can be opened.",
+      "decisionOpenNoActivation": "A cancellation decision is open for this contract. Withdraw or reject it first; while it is open the contract cannot be activated.",
+      "deadlineUnknown": "The deadline of this contract cannot be determined from its offer.",
+      "rentalPeriodEnded": "The rental period has ended. No window can be opened after the rental end.",
+      "evidenceNotInTime": "Not available: a receipt photo and the customer's confirmation must both have been recorded before the activation deadline.",
+      "decisionAlreadyOpen": "A cancellation decision is already open for this contract.",
+      "needsReturnConfirmation": "Not available: this finding rests on the merchant's recorded confirmation, with evidence, that the item is back. None is recorded.",
+      "handoverEvidenceExists": "Not available: handover evidence is recorded for this contract (a receipt photo, a confirmation, a handover record or a return confirmation). Nothing may indicate that the item changed hands.",
+      "nonHandoverObjected": "Not available: a party has objected to a non-handover closure of this contract.",
+      "needsNonHandoverRequest": "Not available: the customer or the merchant must first have recorded a non-handover request for this contract.",
+      "noOpenDecision": "No cancellation decision is open for this contract.",
+      "openerCannotReject": "You opened this decision. A decision is reviewed by another administrator; you can withdraw it instead.",
+      "secondAdministratorRequired": "You opened this decision. \"Not handed over\" is approved by a second administrator, never by the one who opened it."
+    },
+    "errors": {
+      "adminOnly": "Only an administrator can take this step.",
+      "writtenTextRequired": "A written text of at least 10 characters is required.",
+      "deadlineNotPassed": "The activation deadline of this contract has not passed yet. Until then the ordinary activation applies and this step is not available.",
+      "adminIsParty": "The step was refused: you are a party to this contract. Another administrator has to act.",
+      "permanentRecord": "This record is permanent and cannot be changed.",
+      "notWritable": "This record is written by the platform's own steps only.",
+      "contractNotFound": "This contract was not found.",
+      "contractNotPending": "This contract is no longer pending — it was activated, ended or cancelled meanwhile. The step was not taken.",
+      "customerStatusUnverifiable": "The customer's account status could not be verified, so no window was opened.",
+      "customerSuspended": "The customer's account is suspended. A late-activation window is not available; the suspended-customer decision applies.",
+      "rentalPeriodEnded": "The rental period of this contract has ended, or its deadline cannot be determined. No window can be opened.",
+      "lateAlreadyGranted": "A late-activation window was already opened for this contract. There is only one.",
+      "returnOrDecisionBlocksActivation": "The merchant has confirmed the item's return, or a cancellation decision is open. The contract cannot be activated, so no window was opened.",
+      "evidenceNotInTime": "No window was opened: a receipt photo and the customer's confirmation were not both recorded before the activation deadline.",
+      "exceedsEligibility": "No window was opened: the contract amount does not fit the customer's available eligibility.",
+      "notMerchantOfContract": "Only the merchant of this contract can record that the item is back.",
+      "returnedAtInvalid": "The time the item came back is missing, in the future, or before the contract was accepted.",
+      "returnEvidenceUnacceptable": "The evidence was not accepted: one to four different files of this contract are required, and each must be stored before the confirmation.",
+      "unknownFinding": "This finding is not one of the two the platform allows.",
+      "contractNoLongerPending": "This contract is no longer pending — it was activated, ended or cancelled meanwhile. The page shows its present state.",
+      "decisionAlreadyOpen": "A cancellation decision is already open for this contract. The page shows it.",
+      "handoverContradictsFinding": "The finding \"not handed over\" was refused: a recorded statement or recorded handover evidence contradicts it. With handover evidence and no confirmed return, no finding applies and the contract is not cancelled.",
+      "findingBasisMissing": "The finding was refused: what it rests on is not recorded — a party's non-handover request, or the merchant's confirmation that the item is back.",
+      "returnEvidenceChanged": "The return evidence in storage is missing or is no longer what the merchant confirmed. The decision cannot proceed on changed evidence.",
+      "decisionNotFound": "This cancellation decision was not found.",
+      "decisionNotOpen": "This decision is no longer open — it was approved, rejected or withdrawn meanwhile. The page shows its present state.",
+      "openerOrParty": "The rejection was refused: you opened this decision or are a party to the contract. A decision is rejected by another administrator; the one who opened it can withdraw it.",
+      "secondAdministratorOrParty": "The approval was refused: you are a party to the contract, or you opened this \"not handed over\" decision. It is approved by a second administrator.",
+      "cancellationOnlyByDecision": "A pending contract is cancelled only by the approval of a cancellation decision.",
+      "evidenceAlreadyStored": "A file with this name is already stored. Add the file again and retry.",
+      "evidenceUploadRefused": "The file was not accepted. Evidence can be added only by the merchant of a pending contract whose return is not yet confirmed.",
+      "evidenceTypeRefused": "The file was refused: only JPEG, PNG and WebP photos can be stored as evidence.",
+      "evidenceTooLarge": "The file is too large. The limit is 10 MB."
+    },
+    "decision": {
+      "status": {
+        "open": "Open",
+        "approved": "Approved",
+        "rejected": "Rejected",
+        "withdrawn": "Withdrawn"
+      }
+    },
+    "finding": {
+      "not_handed_over": {
+        "title": "Finding: the item was not handed over",
+        "short": "Not handed over",
+        "requires": "Only when nothing indicates a handover — no receipt photo, no confirmation, no handover record, no merchant declaration, no return confirmation — no party objected, and the customer or the merchant recorded a non-handover request. Two administrators: one opens, another approves."
+      },
+      "handed_over_and_returned": {
+        "title": "Finding: the item was handed over and came back",
+        "short": "Handed over and back",
+        "requires": "Rests on the merchant's recorded confirmation, with evidence files, that the item is back. The files must be present and unchanged when the decision is opened and when it is approved. One impartial administrator."
+      }
+    },
+    "admin": {
+      "list": {
+        "title": "Pending contracts",
+        "intro": "Accepted contracts that were never activated. Nothing is cancelled automatically: every step is taken by an administrator on the contract's page and recorded.",
+        "loadError": "Could not load the pending contracts.",
+        "empty": "No pending contracts and no cancellation decisions on record.",
+        "emptyFiltered": "No contracts in this view.",
+        "returnConfirmed": "Merchant confirmed the item is back",
+        "deadline": "Deadline: {at}",
+        "filters": {
+          "attention": "Needs attention",
+          "decision_open": "Decision open",
+          "expired": "Deadline passed",
+          "late_window": "Late window",
+          "awaiting_activation": "Awaiting activation",
+          "closed": "No longer pending",
+          "all": "All"
+        }
+      },
+      "bucket": {
+        "decision_open": "Cancellation decision open",
+        "expired": "Deadline passed",
+        "late_window": "Late-activation window",
+        "awaiting_activation": "Awaiting activation"
+      },
+      "detail": {
+        "title": "Pending contract",
+        "loadError": "Could not load this contract.",
+        "notFound": "This contract was not found.",
+        "you": "You",
+        "anotherAdministrator": "Another administrator",
+        "acceptedAt": "Accepted on",
+        "baseDeadline": "Activation deadline",
+        "lateWindowUntil": "Late-activation window until",
+        "effectiveDeadline": "Effective deadline",
+        "rentalEnd": "Rental end",
+        "cancelledTitle": "This contract was cancelled by an approved decision. It was never activated.",
+        "shareableReason": "Reason shared with the parties",
+        "refreshed": "The page now shows the present state."
+      },
+      "evidence": {
+        "title": "What is on record",
+        "receiptPhotos": "Receipt photos",
+        "receiptPhotosValue": "{count} ({inTime} before the deadline)",
+        "receiptConfirmed": "Customer's receipt confirmation",
+        "handoverRecord": "Handover record",
+        "nonHandoverRequest": "Non-handover request by",
+        "objection": "Objection to a closure request",
+        "none": "None",
+        "recorded": "Recorded",
+        "role": {
+          "customer": "Customer",
+          "merchant": "Merchant",
+          "admin": "Administrator"
+        },
+        "noReturnConfirmation": "The merchant has not recorded that the item is back.",
+        "notReadable": "Not shown here: the merchant's handover declaration and the receipt photo files are not readable by an administrator, and the customer's eligibility is checked by the database. Every step is re-checked against the complete record when it is taken."
+      },
+      "late": {
+        "title": "Late activation",
+        "body": "One window per contract, at most 24 hours and never past the rental end. Only when a receipt photo and the customer's confirmation were recorded before the deadline and the amount fits the customer's eligibility. The administrator does not activate: the customer does.",
+        "grantedUntil": "Window open until",
+        "grantedBy": "Opened by",
+        "reason": "Reason",
+        "cta": "Open the late-activation window"
+      },
+      "decision": {
+        "title": "Cancellation decision",
+        "body": "A contract past its deadline is cancelled only by a recorded decision: opened with a finding and an administrator-only basis, then approved, rejected or withdrawn. No party can cancel alone, and approvals never stand in for evidence.",
+        "rule": {
+          "1": "One impartial administrator: the administrator who opens this decision may also approve it, because the finding rests on the merchant's confirmed return. Only another administrator can reject it.",
+          "2": "Two administrators: the administrator who opens this decision can neither approve nor reject it — only withdraw it. A second administrator approves or rejects."
+        },
+        "approveCta": "Approve — cancel the contract",
+        "rejectCta": "Reject the decision",
+        "withdrawCta": "Withdraw the decision",
+        "openCta": "Open a decision with this finding",
+        "noThirdFinding": "There is no finding for \"handed over and not returned\": such a contract is not cancelled by anyone, and nothing is released.",
+        "openedBy": "Opened by",
+        "privateBasis": "Basis (administrators only)",
+        "approvedBy": "Approved by",
+        "reviewNote": "Review note (administrators only)",
+        "rejectedBy": "Rejected by",
+        "withdrawnBy": "Withdrawn by",
+        "reason": "Reason"
+      },
+      "history": {
+        "title": "Earlier decisions"
+      },
+      "audit": {
+        "title": "Audit trail",
+        "confidential": "Administrators only. Append-only: no entry is ever changed or removed. The parties see the shareable reason of an approval and nothing else.",
+        "event": {
+          "opened": "Decision opened",
+          "approved": "Decision approved",
+          "rejected": "Decision rejected",
+          "withdrawn": "Decision withdrawn"
+        }
+      },
+      "done": {
+        "grant": "The late-activation window is open. The customer can now activate the contract until the window ends.",
+        "open": "The decision is open and recorded.",
+        "withdraw": "The decision was withdrawn. The contract stays pending.",
+        "reject": "The decision was rejected. The contract stays pending.",
+        "approve": "The decision was approved. The contract is cancelled and both parties were notified."
+      },
+      "form": {
+        "grant": {
+          "title": "Open the late-activation window",
+          "body": "The window lets the customer activate this contract for at most 24 hours, never past the rental end. It can be opened once.",
+          "textLabel": "Reason",
+          "textHint": "At least 10 characters. Recorded with the window.",
+          "acknowledge": "I have checked the recorded evidence. I understand that this is the only window for this contract.",
+          "submit": "Open the window"
+        },
+        "open": {
+          "title": "Open a cancellation decision",
+          "textLabel": "Basis (administrators only)",
+          "textHint": "At least 10 characters. Never shown to the customer or the merchant.",
+          "submit": "Open the decision"
+        },
+        "withdraw": {
+          "title": "Withdraw the decision",
+          "body": "The decision ends without a result. The contract stays pending and a new decision can be opened.",
+          "textLabel": "Reason for withdrawing",
+          "textHint": "At least 10 characters. Administrators only.",
+          "submit": "Withdraw"
+        },
+        "reject": {
+          "title": "Reject the decision",
+          "body": "The decision ends without cancelling. The contract stays pending.",
+          "textLabel": "Reason for rejecting",
+          "textHint": "At least 10 characters. Administrators only.",
+          "submit": "Reject"
+        },
+        "approve": {
+          "title": "Approve — cancel the contract",
+          "body": "Approving cancels the contract. This cannot be undone. The evidence is checked again at this moment.",
+          "textLabel": "Reason shared with the customer and the merchant",
+          "textHint": "At least 10 characters. Both parties read this text. Do not include anything confidential.",
+          "noteLabel": "Review note (administrators only)",
+          "noteHint": "At least 10 characters. Never shown to the parties.",
+          "acknowledge": "I have reviewed the recorded evidence myself. I understand that the contract will be cancelled and that this cannot be undone.",
+          "submit": "Approve and cancel"
+        }
+      }
     }
   }
 }

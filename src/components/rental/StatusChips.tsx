@@ -29,6 +29,7 @@ const contractTone: Record<ContractStatus, StatusTone> = {
   active: 'success',
   pending: 'warn',
   ended: 'neutral',
+  cancelled: 'neutral',
 };
 export function ContractStatusChip({ status }: { status: ContractStatus }) {
   const t = useT();
