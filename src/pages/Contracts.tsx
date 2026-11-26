@@ -448,6 +448,11 @@ function Field({
 function PastRentalRow({ item }: { item: HistoryItem }) {
   const t = useT();
   const { formatCurrency, formatDate } = useI18n();
+  // A CANCELLED contract (a pending contract ended by an administrative
+  // decision; never activated, nothing returned or settled) is not a
+  // completed rental: it shows its own label and the cancellation date,
+  // and no "note settled" line. The adapter supplies the status.
+  const cancelled = item.status === 'cancelled';
   // Live history ids are real contract ids (adaptContractToHistory) —
   // the row opens the normal contract tracking page (which renders
   // ended contracts). No id is ever displayed.
@@ -464,16 +469,20 @@ function PastRentalRow({ item }: { item: HistoryItem }) {
           {item.counterparty && item.counterparty !== '—'
             ? `${item.counterparty} · `
             : ''}
-          {t('contracts.past.completedOn', { date: formatDate(item.closedAt) })}
+          {cancelled
+            ? `${t('status.contract.cancelled')} ${formatDate(item.closedAt)}`
+            : t('contracts.past.completedOn', { date: formatDate(item.closedAt) })}
         </div>
       </div>
       <div className="text-end shrink-0">
         <div className="text-[13px] font-semibold text-ink-900 num">
           {formatCurrency(item.amount)}
         </div>
-        <div className="text-[10.5px] text-success-600 font-semibold mt-0.5">
-          {t('contracts.past.settledNote')}
-        </div>
+        {!cancelled && (
+          <div className="text-[10.5px] text-success-600 font-semibold mt-0.5">
+            {t('contracts.past.settledNote')}
+          </div>
+        )}
       </div>
     </Link>
   );
