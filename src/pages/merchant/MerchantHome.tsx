@@ -18,6 +18,7 @@ import { useStore } from '@/lib/store';
 import type { MerchantRental } from '@/lib/data';
 import {
   adaptContractToMerchantRental,
+  fetchInvoiceStartsByIds,
   fetchMyMerchant,
   fetchProfilesByIds,
   getSupabase,
@@ -27,6 +28,7 @@ import {
   useSupabaseAuth,
   type MerchantRow,
 } from '@/lib/supabase';
+import { formatRentalEnd } from '@/lib/rentalEndInstant';
 import { CACHE_TTL, cacheKeys } from '@/lib/cache/keys';
 import { useCachedQuery } from '@/lib/cache/useCachedQuery';
 import { resolveMerchantName } from '@/lib/merchantName';
@@ -172,6 +174,13 @@ export default function MerchantHome() {
         return new Map<string, never>();
       });
       if (cancelled) return;
+      // The offers' start instants give each rental's contractual end
+      // instant, which decides "due soon" / "overdue". One batch read; if
+      // it fails, only what is certain is claimed for every row.
+      const startsMap = await fetchInvoiceStartsByIds(
+        contractRows.map((c) => c.invoice_id),
+      ).catch(() => null);
+      if (cancelled) return;
       setLiveRentals(
         contractRows.map((r) => {
           const customer = profileMap.get(r.customer_user_id);
@@ -184,6 +193,7 @@ export default function MerchantHome() {
             customerCity: customer?.city ?? '',
             customerMobile: customer?.mobile ?? '',
             headlineItem: `Rental ${r.contract_number}`,
+            startsAt: startsMap?.get(r.invoice_id),
           });
         }),
       );
@@ -240,7 +250,9 @@ export default function MerchantHome() {
     return merchantRentals.filter((r) => {
       // No return is due under a returned or a cancelled contract.
       if (r.status === 'returned' || r.status === 'cancelled') return false;
-      const end = new Date(r.endDate).getTime();
+      // the contractual end instant where it is known; the stored end
+      // date otherwise
+      const end = new Date(r.endAt ?? r.endDate).getTime();
       return !Number.isNaN(end) && end >= now && end <= week;
     }).length;
   }, [merchantRentals]);
@@ -268,7 +280,7 @@ export default function MerchantHome() {
         chipTone: 'danger',
         meta: (
           <>
-            {t('merchant.home.feed.overdueSince', { date: formatDate(r.endDate) })}
+            {t('merchant.home.feed.overdueSince', { date: formatRentalEnd(r, formatDate) })}
             {' · '}
             <span dir="ltr" className="num">{r.contractRef}</span>
           </>
@@ -323,7 +335,7 @@ export default function MerchantHome() {
         chipTone: 'success',
         meta: (
           <>
-            {t('merchant.home.feed.dueOn', { date: formatDate(r.endDate) })}
+            {t('merchant.home.feed.dueOn', { date: formatRentalEnd(r, formatDate) })}
             {' · '}
             <span dir="ltr" className="num">{r.contractRef}</span>
           </>

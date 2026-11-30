@@ -30,6 +30,10 @@ export type ClosureRequestRow = {
   responded_at: string | null;
   response_note: string | null;
   resolved_at: string | null;
+  /** Set when the 48-hour response period of a return declaration ended
+   *  without a merchant response and the case went to review
+   *  (20260502131700). Absent on a database without that migration. */
+  response_expired_at?: string | null;
   created_at: string;
 };
 
@@ -84,7 +88,8 @@ export async function confirmContractClosure(
   return data as string; // the derived closure reason
 }
 
-/** Counterparty objects — suspends auto-closure, routes to admin review. */
+/** Counterparty objects — routes the request to administrative review.
+ *  The contract stays as it is. */
 export async function objectContractClosure(
   requestId: string,
   reason: string,
@@ -149,6 +154,18 @@ export async function listContractEvents(
   return (data ?? []) as ContractEventRow[];
 }
 
+/** The tracked state of one notice of a closure request. It is delivery
+ *  EVIDENCE only: 'queued' and 'sent' are not a delivery, 'unverified'
+ *  means the response period ended with nothing known, and no state —
+ *  'delivered' included — says anything about the item's return. */
+export type ClosureNoticeRow = {
+  notice: string;
+  status: 'queued' | 'sent' | 'delivered' | 'failed' | 'unverified';
+  channel: string | null;
+  delivered_at: string | null;
+  failure_reason: string | null;
+};
+
 export type AdminClosureQueueRow = ClosureRequestRow & {
   rental_contracts: {
     contract_number: string;
@@ -156,14 +173,20 @@ export type AdminClosureQueueRow = ClosureRequestRow & {
     customer_user_id: string;
     merchant_id: string;
   } | null;
+  closure_notice_deliveries?: ClosureNoticeRow[] | null;
 };
 
-/** Admin: exceptional closure queue (objections + escalations). */
+/** Admin: exceptional closure queue — objections, and return
+ *  declarations whose 48-hour response period ended without a merchant
+ *  response. Each row carries the tracked notices of its request (the
+ *  columns read exist since 20260502130600). */
 export async function listAdminClosureQueue(): Promise<AdminClosureQueueRow[]> {
   const sb = requireSupabase();
   const { data, error } = await sb
     .from('contract_closure_requests')
-    .select('*, rental_contracts(contract_number, status, customer_user_id, merchant_id)')
+    .select(
+      '*, rental_contracts(contract_number, status, customer_user_id, merchant_id), closure_notice_deliveries(notice, status, channel, delivered_at, failure_reason)',
+    )
     .in('status', ['admin_review'])
     .order('created_at', { ascending: true });
   if (error) throw error;

@@ -1,5 +1,6 @@
 import { requireSupabase } from '../client';
 import type { ContractStatusDB, RentalContractRow } from '../types';
+import { closeRentalArgs } from '@/lib/returnReceiptTime';
 
 export async function fetchContractById(
   id: string,
@@ -92,12 +93,16 @@ export async function listMerchantContracts(
 export async function closeRentalContract(
   contractId: string,
   note?: string | null,
+  /** The receipt time the merchant states (ISO-8601), or null/undefined
+   *  for "now" — then NO receipt time is sent and the database records
+   *  the time of the closing action itself (20260502131650). */
+  receivedAt?: string | null,
 ): Promise<void> {
   const sb = requireSupabase();
-  const { error } = await sb.rpc('close_rental_contract', {
-    p_contract_id: contractId,
-    p_note: note && note.trim() !== '' ? note.trim() : null,
-  });
+  const { error } = await sb.rpc(
+    'close_rental_contract',
+    closeRentalArgs(contractId, note, receivedAt),
+  );
   if (error) throw error;
 }
 

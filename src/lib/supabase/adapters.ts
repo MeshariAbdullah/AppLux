@@ -34,6 +34,11 @@ import type {
 } from '@/lib/data';
 import { buildContractFromTemplate } from '@/lib/contractTemplate';
 import { LEND_PLATFORM_NAME } from '@/lib/platformIdentity';
+import {
+  contractRentalEndMs,
+  rentalTiming,
+  rentalTimingWithoutInstant,
+} from '@/lib/rentalEndInstant';
 import arLocale from '@/locales/ar.json';
 import enLocale from '@/locales/en.json';
 import type { AdminMerchantRequest } from '@/lib/store';
@@ -312,18 +317,37 @@ const DB_TO_RENTAL_CATEGORY: Record<RentalCategoryDB, MerchantRentalCategory> = 
   bisht: 'bisht',
 };
 
-export function deriveRentalStatus(row: RentalContractRow): MerchantRentalStatus {
+/**
+ * The merchant-facing status of a contract.
+ *
+ * `startsAt` is the offer's start instant (rental_invoices.starts_at):
+ * a string, `null` when the offer has no start time, or `undefined`
+ * when it is not known here. With it the status follows the
+ * CONTRACTUAL END INSTANT — start + rental days × 24 h, the instant the
+ * database uses (see lib/rentalEndInstant) — so "overdue" appears right
+ * after the rental ends, whatever the hour, and also for an older
+ * contract whose stored calendar dates are one day early. Without it
+ * only what is certain is claimed. Display only.
+ */
+export function deriveRentalStatus(
+  row: RentalContractRow,
+  startsAt?: string | null,
+  nowMs: number = Date.now(),
+): MerchantRentalStatus {
   // Cancelled is NOT returned: the contract was cancelled without
   // ever being activated. It gets its own status so no label, counter
   // or filter can read it as a returned or completed rental.
   if (row.status === 'cancelled') return 'cancelled';
   if (row.status === 'ended') return 'returned';
-  const today = new Date();
-  const end = new Date(row.end_date);
-  const days = Math.round((end.getTime() - today.getTime()) / 86_400_000);
-  if (days < 0) return 'overdue';
-  if (days <= 5) return 'due-soon';
-  return 'active';
+  const endMs = contractRentalEndMs({
+    startsAt,
+    acceptedAt: row.created_at,
+    startDate: row.start_date,
+    endDate: row.end_date,
+  });
+  return endMs === null
+    ? rentalTimingWithoutInstant(row.end_date, nowMs)
+    : rentalTiming(endMs, nowMs);
 }
 
 export function adaptContractToMerchantRental(
@@ -352,9 +376,20 @@ export function adaptContractToMerchantRental(
      *  case means the asset did NOT come back clean, so ended_at must
      *  never read as "تم إرجاع الأصل". */
     damageCase?: DamageCaseRow | null;
+    /** The offer's start instant (rental_invoices.starts_at): a value,
+     *  `null` when the offer has none, or left out when it was not
+     *  read. It gives the contractual end instant, which decides
+     *  "due soon" / "overdue" (see deriveRentalStatus). */
+    startsAt?: string | null;
   } = {},
 ): MerchantRental {
-  const status = deriveRentalStatus(row);
+  const status = deriveRentalStatus(row, ctx.startsAt);
+  const endMs = contractRentalEndMs({
+    startsAt: ctx.startsAt,
+    acceptedAt: row.created_at,
+    startDate: row.start_date,
+    endDate: row.end_date,
+  });
   const note = ctx.note;
   const damageCase = ctx.damageCase ?? null;
   const caseUnresolved =
@@ -470,6 +505,7 @@ export function adaptContractToMerchantRental(
     branchId: row.branch_id ?? '',
     startDate: row.start_date,
     endDate: row.end_date,
+    endAt: endMs === null ? null : new Date(endMs).toISOString(),
     nextDueDate: row.end_date,
     monthlyAmount: Number(row.rental_fee_amount),
     // Item value = the piece's underlying value (eligibility hold +

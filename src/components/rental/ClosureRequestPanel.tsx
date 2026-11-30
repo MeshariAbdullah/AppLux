@@ -12,6 +12,11 @@ import { useI18n } from '@/lib/i18n';
 import { logEvent } from '@/lib/observability/log';
 import { closureGuardErrorKey } from '@/lib/pendingContractWorkflows';
 import {
+  closureEventLabelKey,
+  counterpartyCanAnswer,
+  returnDeclarationPhase,
+} from '@/lib/returnResponsePeriod';
+import {
   confirmContractClosure,
   fetchContractById,
   fetchLiveClosureRequest,
@@ -106,6 +111,10 @@ export function ClosureRequestPanel({ role, contractId, onChanged }: Props) {
   );
 
   const isRequester = request != null && uid != null && request.requested_by === uid;
+  // The 48-hour response period of a return declaration (20260502131700):
+  // inside it, expired without a merchant response, or objected to.
+  const phase = returnDeclarationPhase(request);
+  const canAnswer = counterpartyCanAnswer(request) && !isRequester;
   const timeline = useMemo(() => events.slice(-6).reverse(), [events]);
 
   const showNonHandoverCta =
@@ -200,7 +209,11 @@ export function ClosureRequestPanel({ role, contractId, onChanged }: Props) {
               <StatusChip
                 tone={request.status === 'admin_review' ? 'warn' : 'brand'}
                 dot
-                label={t(`closure.status.${request.status}`)}
+                label={t(
+                  phase === 'expired_unanswered'
+                    ? 'closure.status.response_expired'
+                    : `closure.status.${request.status}`,
+                )}
               />
             </div>
             <div className="text-[11.5px] text-ink-500 num">
@@ -209,14 +222,27 @@ export function ClosureRequestPanel({ role, contractId, onChanged }: Props) {
             {request.request_note && (
               <div className="text-[12px] text-ink-600">{request.request_note}</div>
             )}
-            {request.kind === 'return_declared' && request.status === 'open' && (
-              <div className="text-[12px] text-ink-600">
-                {request.deadline_at
-                  ? t('closure.deadlineAt', { at: formatAt(request.deadline_at) })
-                  : t('closure.awaitingDelivery')}
+            {/* Inside the 48 hours: the deadline. A declaration recorded
+                before the response period existed has none. */}
+            {phase === 'awaiting_response' && (
+              <div className="text-[12px] text-ink-600" data-testid="closure-deadline">
+                {t('closure.deadlineAt', { at: formatAt(request.deadline_at) })}
               </div>
             )}
-            {request.status === 'admin_review' && (
+            {phase === 'awaiting_no_deadline' && (
+              <div className="text-[12px] text-ink-600" data-testid="closure-no-deadline">
+                {t('closure.noDeadline')}
+              </div>
+            )}
+            {/* The 48 hours ended without a merchant response: under
+                review, the rental still open — said to each party in
+                its own words. Nothing was closed. */}
+            {phase === 'expired_unanswered' && (
+              <div className="text-[12px] text-warn-700 leading-relaxed" data-testid="closure-expired">
+                {t(`closure.expired.${role}`, { at: formatAt(request.deadline_at) })}
+              </div>
+            )}
+            {request.status === 'admin_review' && phase !== 'expired_unanswered' && (
               <div className="text-[12px] text-warn-700">{t('closure.adminReviewHint')}</div>
             )}
           </div>
@@ -225,8 +251,8 @@ export function ClosureRequestPanel({ role, contractId, onChanged }: Props) {
             <p className="text-[12.5px] text-ink-500">{t('closure.waitingCounterparty')}</p>
           )}
 
-          {request.status === 'open' && !isRequester && (
-            <div className="flex gap-2">
+          {canAnswer && (
+            <div className="flex gap-2" data-testid="closure-answer">
               <Button
                 block
                 loading={acting}
@@ -257,7 +283,7 @@ export function ClosureRequestPanel({ role, contractId, onChanged }: Props) {
             {timeline.map((e) => (
               <li key={e.id} className="flex items-center justify-between gap-2 text-[11.5px]">
                 <span className="text-ink-600 truncate">
-                  {t(`closure.events.${e.event}`)}
+                  {t(closureEventLabelKey(e.event, e.reason))}
                 </span>
                 <span className="text-ink-400 num shrink-0">{formatAt(e.created_at)}</span>
               </li>

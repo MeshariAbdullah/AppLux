@@ -116,6 +116,9 @@ export function translateError(
     // while a damage/non-return case is unresolved — shown to the
     // MERCHANT with the specific business rule, never a raw code.
     if (code === 'P0022') return t('errors.closeBlockedByOpenCase');
+    // Receipt time of a direct close (20260502131650).
+    if (code === 'P0198') return t('errors.receiptTimeInvalid');
+    if (code === 'P0199') return t('errors.receiptDeclarationInEffect');
     // Phase-1 dispute lifecycle (20260502124700) — P0200..P0211.
     if (code === 'P0200') return t('errors.disputeNotParty');
     if (code === 'P0201') return t('errors.disputePhase');

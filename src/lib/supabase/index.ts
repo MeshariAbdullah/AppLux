@@ -144,6 +144,7 @@ export {
   activateRentalWithoutPaymentAndNote,
   createInvoiceWithItems,
   fetchInvoiceByContractId,
+  fetchInvoiceStartsByIds,
   fetchInvoiceById,
   fetchInvoiceByToken,
   listCustomerInvoices,

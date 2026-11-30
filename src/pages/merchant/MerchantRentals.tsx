@@ -12,6 +12,7 @@ import { useI18n, useT } from '@/lib/i18n';
 import { useStore } from '@/lib/store';
 import {
   adaptContractToMerchantRental,
+  fetchInvoiceStartsByIds,
   fetchMyMerchant,
   fetchProfilesByIds,
   listMerchantContracts,
@@ -19,6 +20,7 @@ import {
   useSupabaseAuth,
   type RentalInvoiceRow,
 } from '@/lib/supabase';
+import { formatRentalEnd } from '@/lib/rentalEndInstant';
 import type { MerchantRental } from '@/lib/data';
 import { cn } from '@/lib/cn';
 
@@ -155,6 +157,13 @@ export default function MerchantRentals() {
         () => new Map<string, never>(),
       );
       if (cancelled) return;
+      // The offers' start instants give each rental's contractual end
+      // instant, which decides "due soon" / "overdue". One batch read; if
+      // it fails, only what is certain is claimed for every row.
+      const startsMap = await fetchInvoiceStartsByIds(
+        contractRows.map((c) => c.invoice_id),
+      ).catch(() => null);
+      if (cancelled) return;
       setLiveRentals(
         contractRows.map((r) => {
           const customer = profileMap.get(r.customer_user_id);
@@ -167,6 +176,7 @@ export default function MerchantRentals() {
             customerCity: customer?.city ?? '',
             customerMobile: customer?.mobile ?? '',
             headlineItem: `Rental ${r.contract_number}`,
+            startsAt: startsMap?.get(r.invoice_id),
           });
         }),
       );
@@ -483,8 +493,8 @@ function RentalCard({ rental }: { rental: MerchantRental }) {
           {!cancelled && (
             <>
               {rental.status === 'overdue'
-                ? t('merchant.home.feed.overdueSince', { date: formatDate(rental.endDate) })
-                : t('merchant.home.feed.dueOn', { date: formatDate(rental.endDate) })}
+                ? t('merchant.home.feed.overdueSince', { date: formatRentalEnd(rental, formatDate) })
+                : t('merchant.home.feed.dueOn', { date: formatRentalEnd(rental, formatDate) })}
               {' · '}
             </>
           )}

@@ -52,6 +52,7 @@ import {
   caseStageTone as stageTone,
 } from '@/lib/format/statusTones';
 import { logEvent } from '@/lib/observability/log';
+import { returnDeclarationPhase } from '@/lib/returnResponsePeriod';
 import { useI18n, useT } from '@/lib/i18n';
 import {
   SEED_ADMIN_LIMITS,
@@ -649,8 +650,54 @@ export default function AdminHome() {
                           {r.response_note ? ` — ${r.response_note}` : ''}
                         </span>
                       </span>
-                      <StatusChip size="sm" tone="warn" dot label={t(`closure.status.${r.status}`)} />
+                      <StatusChip
+                        size="sm"
+                        tone="warn"
+                        dot
+                        label={t(
+                          returnDeclarationPhase(r) === 'expired_unanswered'
+                            ? 'closure.status.response_expired'
+                            : `closure.status.${r.status}`,
+                        )}
+                      />
                     </div>
+                    {/* The 48-hour response period ended without a
+                        merchant response: why the case is here, and
+                        what is known about the notice. The rental is
+                        open; neither line says the item came back. */}
+                    {returnDeclarationPhase(r) === 'expired_unanswered' && (
+                      <div
+                        className="space-y-0.5 text-[12px] text-ink-600 leading-relaxed"
+                        data-testid="admin-closure-expired"
+                      >
+                        <div>
+                          {t('admin.closures.expired', {
+                            at: r.deadline_at
+                              ? formatDate(r.deadline_at, { dateStyle: 'short', timeStyle: 'short' })
+                              : '—',
+                          })}
+                        </div>
+                        {(() => {
+                          const notice = (r.closure_notice_deliveries ?? []).find(
+                            (d) => d.notice === 'return_declared',
+                          );
+                          if (!notice) return null;
+                          return (
+                            <div data-testid="admin-closure-notice">
+                              {t(`admin.closures.notice.${notice.status}`, {
+                                at: notice.delivered_at
+                                  ? formatDate(notice.delivered_at, {
+                                      dateStyle: 'short',
+                                      timeStyle: 'short',
+                                    })
+                                  : '—',
+                                reason: notice.failure_reason ?? '—',
+                              })}
+                            </div>
+                          );
+                        })()}
+                      </div>
+                    )}
                     <div className="flex gap-2">
                       <Button
                         size="sm"

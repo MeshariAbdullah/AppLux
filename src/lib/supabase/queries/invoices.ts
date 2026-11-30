@@ -142,6 +142,30 @@ export async function fetchInvoiceById(id: string): Promise<RentalInvoiceRow | n
   return data;
 }
 
+/**
+ * The start instants of several offers, by offer id — what the
+ * merchant's lists need to place each rental against its contractual
+ * end instant. An offer without a start time maps to null; an offer
+ * that could not be read (RLS) is absent from the map.
+ */
+export async function fetchInvoiceStartsByIds(
+  invoiceIds: string[],
+): Promise<Map<string, string | null>> {
+  const ids = [...new Set(invoiceIds.filter(Boolean))];
+  const out = new Map<string, string | null>();
+  if (ids.length === 0) return out;
+  const sb = requireSupabase();
+  const { data, error } = await sb
+    .from('rental_invoices')
+    .select('id, starts_at')
+    .in('id', ids);
+  if (error) throw error;
+  for (const row of (data ?? []) as { id: string; starts_at: string | null }[]) {
+    out.set(row.id, row.starts_at ?? null);
+  }
+  return out;
+}
+
 export async function fetchInvoiceByContractId(
   contractId: string,
 ): Promise<RentalInvoiceRow | null> {

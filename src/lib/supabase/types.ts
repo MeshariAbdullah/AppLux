@@ -557,6 +557,9 @@ export type ClosureRequestDbRow = {
   responded_at: string | null;
   response_note: string | null;
   resolved_at: string | null;
+  /** 20260502131700: the 48-hour response period ended without a
+   *  merchant response (absent before that migration). */
+  response_expired_at?: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -954,7 +957,7 @@ export type Database = {
         Returns: string;
       };
       close_rental_contract: {
-        Args: { p_contract_id: string };
+        Args: { p_contract_id: string; p_note?: string | null; p_received_at?: string };
         Returns: void;
       };
       lookup_renter_by_mobile: {

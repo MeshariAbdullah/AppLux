@@ -89,6 +89,8 @@
     "deletionPendingContract": "Sorry, you cannot delete your account while a rental contract is still in progress.",
     "deletionOpenDamage": "Sorry, you cannot delete your account while a damage case is being processed.",
     "closeBlockedByOpenCase": "The contract can't be closed as returned while a damage or non-return report is under review. Continue from the case page.",
+    "receiptTimeInvalid": "The receipt time is not valid. It can't be in the future, or earlier than when the customer received the item.",
+    "receiptDeclarationInEffect": "The customer has declared the return of this item. Closing confirms that declaration, and its recorded time is the return time — a separate receipt time can't be entered.",
     "deletionFinancialObligation": "Sorry, you cannot delete your account while you have an unsettled financial obligation.",
     "deletionUnavailable": "Your account could not be deleted right now. Please try again later.",
     "contractPartyIncomplete": "The contract cannot be completed because one party's information is incomplete. Please contact support.",
@@ -802,15 +804,15 @@
     },
     "return_declared": {
       "title": "Customer return declaration",
-      "body": "The customer declared the item returned. You have 48 hours from verified notice delivery to confirm or object; otherwise the platform may automatically close the rental per its terms and conditions."
+      "body": "The customer declared the item returned. Confirm receipt or object within 48 hours of the declaration. If you do not respond, the declaration is placed in the platform administration's review queue and the rental stays active."
     },
     "return_reminder": {
       "title": "Reminder: receipt confirmation pending",
-      "body": "Less than 24 hours remain to respond to the return declaration before automatic closure."
+      "body": "Less than 24 hours remain to confirm receipt or object to the customer's return declaration."
     },
     "return_final_warning": {
-      "title": "Final warning before automatic closure",
-      "body": "The window closes soon. Confirm receipt or submit an objection now."
+      "title": "Final reminder: return declaration",
+      "body": "The response period ends in less than 4 hours. Confirm receipt or object now. If you do not respond, the declaration is placed in the platform administration's review queue and the rental stays active."
     },
     "closure_confirmed": {
       "title": "Closure confirmed",
@@ -2148,6 +2150,21 @@
         "title": "I received the item",
         "subtitle": "I confirm the item was returned in an acceptable condition and this rental can be closed."
       },
+      "receipt": {
+        "title": "When did the item come back?",
+        "hint": "This time is recorded on the contract. It decides whether the return counts as early: only a return before the rental's end time is early. It doesn't change any amount.",
+        "now": "Now",
+        "earlier": "Earlier",
+        "nowHint": "The time you close the rental is recorded as the receipt time.",
+        "timeLabel": "Receipt date and time",
+        "timeHint": "Any time since the customer received the item — including after the rental's end.",
+        "declaration": "The customer declared the return on {at}. Closing confirms that declaration, and that time is recorded as the return time.",
+        "errors": {
+          "required": "Choose the date and time the item came back.",
+          "future": "The receipt time can't be in the future.",
+          "beforeReceipt": "The item can't have come back before the customer received it."
+        }
+      },
       "altTitle": "Found damage or non-return?",
       "altHint": "If the item is damaged or was not returned, open a damage case instead.",
       "altAction": "Open damage case →",
@@ -3159,6 +3176,14 @@
       "title": "Exceptional closure requests",
       "void": "Void request",
       "closeUnavailable": "A contract cannot be closed from this queue. An active rental is closed by the merchant's confirmation that the item was returned. Voiding sets the request aside; the contract stays as it is.",
+      "expired": "No merchant response by {at}. The rental is open; the customer's declaration alone does not show that the item came back.",
+      "notice": {
+        "queued": "Notice to the merchant: queued — delivery not verified.",
+        "sent": "Notice to the merchant: push accepted by the provider — delivery not verified.",
+        "delivered": "Notice to the merchant: delivered ({at}).",
+        "failed": "Notice to the merchant: delivery failed ({reason}).",
+        "unverified": "Notice to the merchant: delivery could not be verified."
+      },
       "errors": {
         "activeNeedsMerchant": "This rental cannot be closed by an administrator. It is closed when the merchant confirms that the item was returned.",
         "pendingNeedsDecision": "This contract has not started and cannot be closed from the closure request.",
@@ -3449,7 +3474,8 @@
       "objected": "Objected",
       "admin_review": "In administrative review",
       "auto_closed": "Auto-closed",
-      "voided": "Voided"
+      "voided": "Voided",
+      "response_expired": "No response — in review queue"
     },
     "nonHandover": {
       "hint": "If the item was never handed over after acceptance, request an early closure confirmed by the other party. Nothing is ever recorded as handed over or returned when it wasn't.",
@@ -3459,10 +3485,10 @@
       "confirmCta": "Send request"
     },
     "declareReturn": {
-      "hint": "Returned the item? Record your declaration — the merchant has 48 hours from verified notice delivery to confirm or object.",
+      "hint": "Returned the item? Record your declaration. The merchant gets a notification in the application and has 48 hours from your declaration to confirm or object.",
       "cta": "I returned the item",
       "sheetTitle": "Return declaration",
-      "sheetBody": "The merchant is notified immediately and has 48 hours from verified delivery to confirm or object. A declaration is not proof of physical receipt.",
+      "sheetBody": "The merchant gets a notification in the application and has 48 hours from the time you record this declaration to confirm or object. If the merchant does not respond, your declaration is placed in the platform administration's review queue. The rental stays active, with its obligations, until the merchant confirms the return. A declaration is not proof of physical receipt.",
       "noteLabel": "Note (optional)",
       "submit": "Record declaration"
     },
@@ -3481,14 +3507,18 @@
     "object": {
       "cta": "Object",
       "title": "Submit an objection",
-      "body": "An objection suspends automatic closure and routes the request to administrative review. Please explain why.",
+      "body": "An objection places the request in the platform administration's review queue. The contract stays as it is. Please explain why.",
       "reasonLabel": "Objection reason",
       "submit": "Submit objection"
     },
     "waitingCounterparty": "Waiting for the other party's confirmation.",
-    "awaitingDelivery": "The 48-hour window starts once notice delivery to the merchant is verified.",
+    "noDeadline": "This declaration was recorded before response periods were introduced, so it has no deadline. The merchant can confirm or object at any time.",
+    "expired": {
+      "customer": "The merchant did not respond by {at}. Your declaration is now in the platform administration's review queue. The rental stays active and its obligations continue until the merchant confirms the return. A declaration alone does not close it.",
+      "merchant": "The response period ended on {at} without your response. The declaration is now in the platform administration's review queue. The rental is still active. You can still confirm receipt or object."
+    },
     "deadlineAt": "Merchant response window until {at}",
-    "adminReviewHint": "Escalated to administrative review; the team will contact both parties.",
+    "adminReviewHint": "In the platform administration's review queue. The contract stays as it is.",
     "events": {
       "title": "Event history",
       "offer_rejected": "Customer rejected the offer",
@@ -3502,6 +3532,7 @@
       "closure_admin_resolved": "Administrative decision on the request",
       "closure_request_voided": "Closure request voided",
       "auto_closure_blocked": "Automatic closure blocked",
+      "response_period_expired": "No response — in review queue",
       "auto_closure_executed": "Automatic procedural closure (no response)",
       "contract_closed": "Contract closed",
       "pending_contract_cancelled": "Contract cancelled by administrative decision",

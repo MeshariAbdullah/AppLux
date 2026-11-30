@@ -35,9 +35,11 @@ import { useI18n, useT } from '@/lib/i18n';
 import { useStore } from '@/lib/store';
 import {
   adaptContractToMerchantRental,
+  fetchInvoiceStartsByIds,
   closeRentalContract,
   fetchContractById,
   fetchContractDamageCase,
+  fetchLiveClosureRequest,
   fetchMerchant,
   fetchNoteByContractId,
   fetchProfile,
@@ -46,10 +48,19 @@ import {
 import type { MerchantRental } from '@/lib/data';
 import { ActiveRentalRouteNotice } from '@/components/rental/ActiveRentalRouteNotice';
 import { useActiveRentalRouteGuard } from '@/lib/useActiveRentalRouteGuard';
+import { GregorianDateTimeField } from '@/components/ui/GregorianDateTimeField';
+import {
+  checkReceiptTime,
+  dateTimeLocalValue,
+  receiptTimeFloorMs,
+  type ReceiptChoice,
+  type ReceiptTimeIssue,
+} from '@/lib/returnReceiptTime';
+import { returnDeclarationInEffect } from '@/lib/returnResponsePeriod';
 
 export default function MerchantRentalClose() {
   const t = useT();
-  const { formatCurrency, formatDate } = useI18n();
+  const { formatCurrency, formatDate, locale } = useI18n();
   const navigate = useNavigate();
   const { id } = useParams();
   const { merchantRentals, closeRental } = useStore();
@@ -60,6 +71,18 @@ export default function MerchantRentalClose() {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [closeError, setCloseError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Receipt time (20260502131650). "Now" sends no time: the database
+  // records the closing action with its own clock. "Earlier" sends the
+  // chosen instant, which the database validates (P0198).
+  const [receiptChoice, setReceiptChoice] = useState<ReceiptChoice>('now');
+  const [receiptValue, setReceiptValue] = useState('');
+  const [receiptIssue, setReceiptIssue] = useState<ReceiptTimeIssue | null>(null);
+  // The earliest time the database accepts, and — when the customer has
+  // declared the return and the declaration is still open — the time of
+  // that declaration: closing then confirms it, and no other receipt
+  // time is accepted (P0199).
+  const [receiptFloorMs, setReceiptFloorMs] = useState<number | null>(null);
+  const [declarationAt, setDeclarationAt] = useState<string | null>(null);
   // Session hardening: never idle-logout while the close RPC is
   // in flight (see src/lib/session/flowGuard.ts).
   useSensitiveFlow(busy);
@@ -99,6 +122,21 @@ export default function MerchantRentalClose() {
         () => fetchContractById(id),
       ).catch(() => null);
       if (cancelled || !contract) return;
+      setReceiptFloorMs(
+        receiptTimeFloorMs(contract.created_at, contract.receipt_photos_confirmed_at),
+      );
+      // LIVE (never cached): the return declaration in effect — still
+      // open, or past its 48 hours without a response (20260502131700).
+      // A declaration the merchant objected to is not in effect.
+      fetchLiveClosureRequest(contract.id)
+        .then((req) => {
+          if (cancelled) return;
+          setDeclarationAt(req && returnDeclarationInEffect(req) ? req.created_at : null);
+        })
+        .catch(() => {
+          // Not readable right now: the form stays as it is and the
+          // database decides (P0199 is shown if a time is refused).
+        });
       const [m, c, note, damageCase] = await Promise.all([
         cachedFetch(
           cacheKeys.merchantEntity(contract.merchant_id),
@@ -118,6 +156,13 @@ export default function MerchantRentalClose() {
       ]);
       if (cancelled) return;
       const customerName = c?.full_name ?? '—';
+      // The offer's start instant gives the contractual end instant,
+      // which decides "due soon" / "overdue". Not readable → left out:
+      // only what is certain is then claimed.
+      const startsAt = await fetchInvoiceStartsByIds([contract.invoice_id])
+        .then((m) => m.get(contract.invoice_id))
+        .catch(() => undefined);
+      if (cancelled) return;
       setLiveRental(
         adaptContractToMerchantRental(contract, {
           customerName,
@@ -128,6 +173,7 @@ export default function MerchantRentalClose() {
           category: m?.primary_category,
           note,
           damageCase,
+          startsAt,
         }),
       );
     })()
@@ -212,9 +258,22 @@ export default function MerchantRentalClose() {
     return <Navigate to={`/merchant/rentals/${rental.id}`} replace />;
   }
 
+  // What the close sends for the receipt time: nothing for "now" or
+  // while a declaration is in effect; otherwise the chosen instant.
+  const receiptCheck = () =>
+    declarationAt
+      ? ({ ok: true, receivedAt: null } as const)
+      : checkReceiptTime(receiptChoice, receiptValue, Date.now(), receiptFloorMs);
+
   const onSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!confirm || submitted) return;
+    const check = receiptCheck();
+    if (!check.ok) {
+      setReceiptIssue(check.issue);
+      return;
+    }
+    setReceiptIssue(null);
     setConfirmOpen(true);
   };
 
@@ -241,7 +300,15 @@ export default function MerchantRentalClose() {
         // this RPC is the ONLY clean-close path: raising a damage /
         // non-return case no longer touches the contract, and the RPC
         // itself refuses (P0022) while a case is unresolved.
-        await closeRentalContract(rental.id, notes);
+        // The receipt time is checked again at the moment of sending
+        // (the sheet may have stayed open): "now" sends none.
+        const receipt = receiptCheck();
+        if (!receipt.ok) {
+          setReceiptIssue(receipt.issue);
+          setConfirmOpen(false);
+          return;
+        }
+        await closeRentalContract(rental.id, notes, receipt.receivedAt);
         // Phase 4A invalidation — IMMEDIATELY after mutation success,
         // before any navigation: drop the cached contract, its note
         // (settled server-side), and the merchant contracts list, so
@@ -487,6 +554,89 @@ export default function MerchantRentalClose() {
                     label={t('merchant.rental.docs.note')}
                     refValue={rental.noteRef}
                   />
+                </>
+              )}
+            </Card>
+
+            {/* Receipt time — recorded with the closure (20260502131650) */}
+            <Card padded className="space-y-3" data-testid="close-receipt-time">
+              <SectionHeader
+                title={t('merchant.close.receipt.title')}
+                className="mb-0"
+              />
+              {declarationAt ? (
+                <p
+                  className="text-[12.5px] text-ink-600 leading-relaxed"
+                  data-testid="close-receipt-declaration"
+                >
+                  {t('merchant.close.receipt.declaration', {
+                    at: formatDate(declarationAt, {
+                      dateStyle: 'medium',
+                      timeStyle: 'short',
+                    }),
+                  })}
+                </p>
+              ) : (
+                <>
+                  <p className="text-[12px] text-ink-500 leading-relaxed">
+                    {t('merchant.close.receipt.hint')}
+                  </p>
+                  <div
+                    role="radiogroup"
+                    aria-label={t('merchant.close.receipt.title')}
+                    className="grid grid-cols-2 gap-2"
+                  >
+                    {(['now', 'earlier'] as const).map((choice) => (
+                      <button
+                        key={choice}
+                        type="button"
+                        role="radio"
+                        aria-checked={receiptChoice === choice}
+                        data-testid={`close-receipt-${choice}`}
+                        onClick={() => {
+                          setReceiptChoice(choice);
+                          setReceiptIssue(null);
+                          if (choice === 'earlier' && !receiptValue) {
+                            setReceiptValue(dateTimeLocalValue(Date.now()));
+                          }
+                        }}
+                        className={`h-11 rounded-xl2 text-[13px] font-bold ring-1 transition-colors ${
+                          receiptChoice === choice
+                            ? 'bg-navy-700 text-white ring-navy-700'
+                            : 'bg-white text-navy-700 ring-beige-300 hover:bg-beige-50'
+                        }`}
+                      >
+                        {t(`merchant.close.receipt.${choice}`)}
+                      </button>
+                    ))}
+                  </div>
+                  {receiptChoice === 'now' ? (
+                    <p className="text-[12px] text-ink-500 leading-relaxed">
+                      {t('merchant.close.receipt.nowHint')}
+                    </p>
+                  ) : (
+                    <FormField
+                      label={t('merchant.close.receipt.timeLabel')}
+                      required
+                      hint={!receiptIssue ? t('merchant.close.receipt.timeHint') : undefined}
+                      error={
+                        receiptIssue
+                          ? t(`merchant.close.receipt.errors.${receiptIssue}`)
+                          : undefined
+                      }
+                    >
+                      <GregorianDateTimeField
+                        value={receiptValue}
+                        onValueChange={(v) => {
+                          setReceiptValue(v);
+                          setReceiptIssue(null);
+                        }}
+                        locale={locale}
+                        t={t}
+                        invalid={Boolean(receiptIssue)}
+                      />
+                    </FormField>
+                  )}
                 </>
               )}
             </Card>

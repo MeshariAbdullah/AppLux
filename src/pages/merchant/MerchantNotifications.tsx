@@ -6,8 +6,14 @@ import { BellIcon } from '@/components/icons';
 import { cn } from '@/lib/cn';
 import { logEvent } from '@/lib/observability/log';
 import { contractClosedNotificationKey } from '@/lib/pendingContractWorkflows';
+import {
+  RETURN_NOTIFICATION_TYPES,
+  merchantReturnNotificationTarget,
+  returnNotificationInvoiceId,
+} from '@/lib/returnResponsePeriod';
 import { useI18n, useT } from '@/lib/i18n';
 import {
+  fetchContractByInvoiceId,
   getSupabase,
   listMyNotifications,
   markNotificationRead,
@@ -24,7 +30,10 @@ import {
 // P0140-guarded), the same realtime-INSERT + focus-refetch pattern the
 // customer page uses. Copy switches on the deployed 124700 type names;
 // dispute rows deep-link the exact case UUID at /merchant/damages/:id.
-// A row without case_id is safely inert (marked read, no navigation).
+// A return declaration, its reminder and its final warning open the
+// rental they are about (/merchant/rentals/:contractId) — the page on
+// which the merchant confirms receipt or objects. Any other row without
+// case_id is safely inert (marked read, no navigation).
 // No demo data in any mode.
 // =====================================================================
 
@@ -122,7 +131,32 @@ export default function MerchantNotifications() {
     }
     // Exact case UUID or nothing — never a generic list, never a
     // customer route.
-    if (n.case_id) navigate(`/merchant/damages/${n.case_id}`);
+    if (n.case_id) {
+      navigate(`/merchant/damages/${n.case_id}`);
+      return;
+    }
+    // A return declaration / reminder / final warning: the rental it is
+    // about. The server names the rental in the notification
+    // (20260502131700); an older notification names only the offer, and
+    // the rental is looked up from it (RLS: the merchant's own
+    // contracts). If neither resolves, the row stays inert.
+    const type = n.type as string;
+    const direct = merchantReturnNotificationTarget(type, n.metadata);
+    if (direct) {
+      navigate(direct);
+      return;
+    }
+    if ((RETURN_NOTIFICATION_TYPES as readonly string[]).includes(type)) {
+      const invoiceId = returnNotificationInvoiceId(n.invoice_id, n.metadata);
+      if (!invoiceId) return;
+      fetchContractByInvoiceId(invoiceId)
+        .then((c) => {
+          if (c?.id) navigate(`/merchant/rentals/${c.id}`);
+        })
+        .catch((err) =>
+          logEvent('rpc_failure', 'warn', { op: 'return_notification_target' }, err),
+        );
+    }
   };
 
   const empty = (

@@ -659,6 +659,11 @@ export type MerchantRental = {
   branchId: string;
   startDate: string;
   endDate: string;
+  /** The contractual end INSTANT (ISO) — start + rental days × 24 h —
+   *  when it is known; null / absent otherwise (demo data, or the
+   *  offer's start could not be read). "Overdue" follows this instant,
+   *  not the calendar date above. */
+  endAt?: string | null;
   nextDueDate: string;
   monthlyAmount: number;
   itemValue: number;

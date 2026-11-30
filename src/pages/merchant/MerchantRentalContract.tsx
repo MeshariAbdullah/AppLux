@@ -157,6 +157,9 @@ export default function MerchantRentalContract() {
           category: m?.primary_category,
           itemValue,
           note,
+          // the offer was read above: its start gives the end instant.
+          // Not readable → left out (only what is certain is claimed).
+          startsAt: invoice ? invoice.starts_at ?? null : undefined,
         }),
       );
 

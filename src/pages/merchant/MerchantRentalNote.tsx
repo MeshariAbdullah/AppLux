@@ -25,6 +25,7 @@ import { useI18n, useT } from '@/lib/i18n';
 import { useStore } from '@/lib/store';
 import {
   adaptContractToMerchantRental,
+  fetchInvoiceStartsByIds,
   fetchContractById,
   fetchMerchant,
   fetchNoteByContractId,
@@ -103,6 +104,13 @@ export default function MerchantRentalNote() {
       ]);
       if (cancelled) return;
       const customerName = c?.full_name ?? '—';
+      // The offer's start instant gives the contractual end instant,
+      // which decides "due soon" / "overdue". Not readable → left out:
+      // only what is certain is then claimed.
+      const startsAt = await fetchInvoiceStartsByIds([contract.invoice_id])
+        .then((m) => m.get(contract.invoice_id))
+        .catch(() => undefined);
+      if (cancelled) return;
       setLiveRental(
         adaptContractToMerchantRental(contract, {
           customerName,
@@ -112,6 +120,7 @@ export default function MerchantRentalNote() {
           headlineItem: `Rental ${contract.contract_number}`,
           category: m?.primary_category,
           note,
+          startsAt,
         }),
       );
       setLiveNote(note);

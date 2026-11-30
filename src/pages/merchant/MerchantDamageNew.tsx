@@ -39,6 +39,7 @@ import { prepareEvidenceImage, PrepareImageError } from '@/lib/image/prepareEvid
 import { useStore } from '@/lib/store';
 import {
   adaptContractToMerchantRental,
+  fetchInvoiceStartsByIds,
   createDamageCase,
   fetchContractById,
   fetchContractDamageCase,
@@ -191,6 +192,13 @@ export default function MerchantDamageNew() {
       ]);
       if (cancelled) return;
       const customerName = c?.full_name ?? '—';
+      // The offer's start instant gives the contractual end instant,
+      // which decides "due soon" / "overdue". Not readable → left out:
+      // only what is certain is then claimed.
+      const startsAt = await fetchInvoiceStartsByIds([contract.invoice_id])
+        .then((m) => m.get(contract.invoice_id))
+        .catch(() => undefined);
+      if (cancelled) return;
       setLiveRental(
         adaptContractToMerchantRental(contract, {
           customerName,
@@ -199,6 +207,7 @@ export default function MerchantDamageNew() {
           customerMobile: c?.mobile ?? '',
           headlineItem: `Rental ${contract.contract_number}`,
           category: m?.primary_category,
+          startsAt,
           // Damage claim math is anchored on the item's ORIGINAL
           // VALUE — never the rental fee. The adapter now defaults
           // itemValue to contract.original_item_value (falling back
