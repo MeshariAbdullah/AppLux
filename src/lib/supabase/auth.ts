@@ -1,6 +1,6 @@
 import type { Session, User } from '@supabase/supabase-js';
 import { requireSupabase } from './client';
-import { clearAppStorage } from '@/lib/session/storage';
+import { clearAppStorage, resetSessionAnchors } from '@/lib/session/storage';
 import { cacheClearAll } from '@/lib/cache/memoryCache';
 import { clearEventBuffer, logEvent } from '@/lib/observability/log';
 
@@ -70,6 +70,7 @@ export async function signUpMerchant({
   application,
 }: MerchantSignUpInput): Promise<{ user: User | null; session: Session | null }> {
   const sb = requireSupabase();
+  resetSessionAnchors();
   const { data, error } = await sb.auth.signUp({
     email,
     password,
@@ -131,6 +132,7 @@ export async function verifyEmailOtp({
   token: string;
 }): Promise<{ user: User | null; session: Session | null }> {
   const sb = requireSupabase();
+  resetSessionAnchors();
   const { data, error } = await sb.auth.verifyOtp({
     email,
     token,
@@ -147,6 +149,7 @@ export async function signUpWithPassword({
   mobile,
 }: SignUpInput): Promise<{ user: User | null; session: Session | null }> {
   const sb = requireSupabase();
+  resetSessionAnchors();
   const { data, error } = await sb.auth.signUp({
     email,
     password,
@@ -163,6 +166,8 @@ export async function signInWithPassword({
   password,
 }: SignInInput): Promise<{ user: User; session: Session }> {
   const sb = requireSupabase();
+  // A new session anchors its timeouts at its own start (see storage.ts).
+  resetSessionAnchors();
   const { data, error } = await sb.auth.signInWithPassword({ email, password });
   if (error) throw error;
   if (!data.session || !data.user) {
@@ -277,6 +282,7 @@ export async function confirmEmailLinkToken({
   type: 'invite' | 'recovery';
 }): Promise<void> {
   const sb = requireSupabase();
+  resetSessionAnchors();
   const { error } = await sb.auth.verifyOtp({ token_hash: tokenHash, type });
   if (error) throw error;
 }

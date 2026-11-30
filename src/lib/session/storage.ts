@@ -95,6 +95,32 @@ export function clearAppStorage(): void {
   }
 }
 
+/**
+ * Fresh sign-in: forget the timeout anchors of any EARLIER session.
+ *
+ * The anchors are "set if missing" (useSessionTimeout) and are swept on
+ * sign-out. A session that ended any other way — the tab closed, the
+ * token expired server-side, another account signed in on the same
+ * browser — leaves them behind, and the next sign-in would inherit
+ * them: an anchor older than the role's ceiling signs the new session
+ * out at once, with no visible reason (seen on staging, 2026-11-30: a
+ * merchant bounced from the dashboard to the merchant welcome page).
+ * Called at the start of every credential sign-in, BEFORE the session
+ * event fires, so the new session always anchors at its own start. A
+ * reload of an existing session never calls it, so the absolute cap of
+ * a continuous session is unchanged.
+ */
+export function resetSessionAnchors(): void {
+  const storage = storageOrNull();
+  if (!storage) return;
+  try {
+    storage.removeItem(SESSION_STARTED_AT_KEY);
+    storage.removeItem(LAST_ACTIVITY_AT_KEY);
+  } catch {
+    /* storage unavailable — the in-memory timers start fresh anyway */
+  }
+}
+
 /** Read a millisecond timestamp anchor; null when absent/corrupt. */
 export function readTimestamp(key: string): number | null {
   const storage = storageOrNull();
