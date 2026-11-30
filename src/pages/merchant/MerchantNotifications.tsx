@@ -114,8 +114,9 @@ export default function MerchantNotifications() {
       : // A cancelled contract (administrator decision) arrives as
         // "contract_closed" with status "cancelled": its own copy —
         // never the closed-rental wording.
+        // An automatic closure (via "auto"): the merchant's own copy.
         (n.type as string) === 'contract_closed'
-        ? contractClosedNotificationKey(n.metadata)
+        ? contractClosedNotificationKey(n.metadata, 'merchant')
         : n.type;
 
   const open = (n: NotificationRow) => {
@@ -146,7 +147,11 @@ export default function MerchantNotifications() {
       navigate(direct);
       return;
     }
-    if ((RETURN_NOTIFICATION_TYPES as readonly string[]).includes(type)) {
+    // An automatic closure names its offer: it opens the rental it closed.
+    const autoClosed =
+      type === 'contract_closed' &&
+      contractClosedNotificationKey(n.metadata, 'merchant') === 'contract_auto_closed_merchant';
+    if ((RETURN_NOTIFICATION_TYPES as readonly string[]).includes(type) || autoClosed) {
       const invoiceId = returnNotificationInvoiceId(n.invoice_id, n.metadata);
       if (!invoiceId) return;
       fetchContractByInvoiceId(invoiceId)

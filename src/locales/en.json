@@ -804,15 +804,15 @@
     },
     "return_declared": {
       "title": "Customer return declaration",
-      "body": "The customer declared the item returned. Confirm receipt or object within 48 hours of the declaration. If you do not respond, the declaration is placed in the platform administration's review queue and the rental stays active."
+      "body": "The customer declared the item returned. Confirm receipt or object within 48 hours of the declaration. If you do not respond within that period, the rental is closed automatically."
     },
     "return_reminder": {
       "title": "Reminder: receipt confirmation pending",
-      "body": "Less than 24 hours remain to confirm receipt or object to the customer's return declaration."
+      "body": "Less than 24 hours remain to confirm receipt or object to the customer's return declaration. If you do not respond within the period, the rental is closed automatically."
     },
     "return_final_warning": {
       "title": "Final reminder: return declaration",
-      "body": "The response period ends in less than 4 hours. Confirm receipt or object now. If you do not respond, the declaration is placed in the platform administration's review queue and the rental stays active."
+      "body": "The response period ends in less than 4 hours. Confirm receipt or object now. If you do not respond, the rental is closed automatically when the period ends."
     },
     "closure_confirmed": {
       "title": "Closure confirmed",
@@ -829,6 +829,14 @@
     "contract_closed": {
       "title": "Rental contract closed",
       "body": "The rental was closed and your record and eligibility were updated per the recorded closure reason."
+    },
+    "contract_auto_closed": {
+      "title": "Rental closed automatically",
+      "body": "The merchant did not respond to your return declaration within 48 hours, so the rental was closed automatically and your eligibility was released."
+    },
+    "contract_auto_closed_merchant": {
+      "title": "Rental closed automatically — no response",
+      "body": "The 48-hour period ended without a confirmation of receipt or an objection to the customer's return declaration, so the rental was closed automatically."
     },
     "contract_cancelled": {
       "title": "Contract cancelled",
@@ -1098,6 +1106,7 @@
       "review": "Review the offer and contract, then approve to start the rental.",
       "started": "The contract is active — the rental period has begun.",
       "closure": "The piece is returned to the merchant and the contract is closed.",
+      "closureAuto": "The rental was closed automatically: the merchant did not respond within 48 hours of your return declaration.",
       "closureNotHandedOver": "The contract was closed without handing over the piece — the rental never started.",
       "closureUnspecified": "The contract was closed. A return of the piece is only recorded here when it was documented."
     },
@@ -1877,6 +1886,7 @@
         "due-soon": "Due soon",
         "overdue": "Overdue",
         "returned": "Returned",
+        "auto-closed": "Closed automatically",
         "closed": "Closed",
         "not-handed-over": "Closed — not handed over",
         "cancelled": "Cancelled"
@@ -1958,6 +1968,7 @@
         "payment-received": "Customer payment received",
         "due-reminder": "Payment reminder sent",
         "returned": "Item returned",
+        "auto-closed": "Closed automatically — no response",
         "closed": "Contract closed",
         "not-handed-over": "Contract closed — item never handed over",
         "cancelled": "Contract cancelled — never activated"
@@ -1975,6 +1986,9 @@
         "closedTitle": "Rental closed",
         "closedHint": "Item received and contract closed.",
         "closedOn": "Closed on {at}",
+        "autoClosedTitle": "Closed automatically — no response",
+        "autoClosedOn": "Closed automatically on {at}: receipt was neither confirmed nor objected to within 48 hours of the customer's return declaration.",
+        "autoClosedHint": "Closed automatically: receipt was neither confirmed nor objected to within 48 hours of the customer's return declaration.",
         "damagedTitle": "Damage case opened",
         "damagedHint": "This rental has an open damage case under review.",
         "openCase": "Open case",
@@ -3177,8 +3191,16 @@
     "closures": {
       "title": "Exceptional closure requests",
       "void": "Void request",
-      "closeUnavailable": "A contract cannot be closed from this queue. An active rental is closed by the merchant's confirmation that the item was returned. Voiding sets the request aside; the contract stays as it is.",
-      "expired": "No merchant response by {at}. The rental is open; the customer's declaration alone does not show that the item came back.",
+      "closeUnavailable": "A contract cannot be closed from this queue. An active rental is closed by the merchant's confirmation that the item was returned, or automatically when the response period ends without a response. This queue holds only what was not closed automatically. Voiding sets the request aside; the contract stays as it is.",
+      "expired": "No merchant response by {at}. The rental was not closed automatically and is still open.",
+      "blockedBy": {
+        "label": "Why it was not closed automatically: {reason}",
+        "open_damage_case": "an open damage claim",
+        "customer_suspended": "the customer's account is suspended",
+        "merchant_suspended": "the merchant's account is suspended",
+        "switch_off": "automatic closure is switched off",
+        "closure_refused": "the closure could not be completed"
+      },
       "notice": {
         "queued": "Notice to the merchant: queued — delivery not verified.",
         "sent": "Notice to the merchant: push accepted by the provider — delivery not verified.",
@@ -3187,7 +3209,7 @@
         "unverified": "Notice to the merchant: delivery could not be verified."
       },
       "errors": {
-        "activeNeedsMerchant": "This rental cannot be closed by an administrator. It is closed when the merchant confirms that the item was returned.",
+        "activeNeedsMerchant": "This rental cannot be closed by an administrator. It is closed when the merchant confirms that the item was returned, or automatically when the response period ends without a response.",
         "pendingNeedsDecision": "This contract has not started and cannot be closed from the closure request.",
         "handoverEvidence": "Handover evidence is recorded for this contract, so it cannot be closed as not handed over.",
         "alreadyResolved": "This request has already been resolved. The list has been refreshed.",
@@ -3452,8 +3474,10 @@
       "action": "Action failed. Try again.",
       "handoverEvidence": "This contract cannot be closed as never handed over: handover evidence is recorded for it.",
       "mutualOnly": "A contract is closed as never handed over only when one party requests it and the other party confirms it.",
-      "activeNeedsMerchant": "An active rental is closed only by the merchant's own confirmation that the item was returned.",
-      "pendingNeedsDecision": "This contract has not started. An administrator ends it only through a cancellation decision."
+      "activeNeedsMerchant": "An active rental is closed by the merchant's confirmation that the item was returned, or automatically when the response period of the customer's return declaration ends without a response.",
+      "pendingNeedsDecision": "This contract has not started. An administrator ends it only through a cancellation decision.",
+      "alreadyClosed": "This rental is already closed. The page has been refreshed.",
+      "alreadyResolved": "This request has already been handled. The page has been refreshed."
     },
     "reason": {
       "returned": "Returned on schedule",
@@ -3463,7 +3487,7 @@
     "via": {
       "merchant": "Closed by the merchant after receiving the item",
       "mutual": "Closed with both parties' confirmation",
-      "auto": "Automatic procedural closure after the merchant missed the response window — not proof of physical receipt",
+      "auto": "Closed automatically: the merchant did not respond within 48 hours",
       "admin": "Closed by administrative decision"
     },
     "kind": {
@@ -3475,7 +3499,7 @@
       "confirmed": "Confirmed",
       "objected": "Objected",
       "admin_review": "In administrative review",
-      "auto_closed": "Auto-closed",
+      "auto_closed": "Closed automatically — no merchant response",
       "voided": "Voided",
       "response_expired": "No response — in review queue"
     },
@@ -3487,10 +3511,10 @@
       "confirmCta": "Send request"
     },
     "declareReturn": {
-      "hint": "Returned the item? Record your declaration. The merchant gets a notification in the application and has 48 hours from your declaration to confirm or object.",
+      "hint": "Returned the item? Record your declaration. The merchant gets a notification in the application and has 48 hours from your declaration to confirm or object. If the merchant does not respond within that time, the rental is closed automatically.",
       "cta": "I returned the item",
       "sheetTitle": "Return declaration",
-      "sheetBody": "The merchant gets a notification in the application and has 48 hours from the time you record this declaration to confirm or object. If the merchant does not respond, your declaration is placed in the platform administration's review queue. The rental stays active, with its obligations, until the merchant confirms the return. A declaration is not proof of physical receipt.",
+      "sheetBody": "The merchant gets a notification in the application and has 48 hours from the time you record this declaration to confirm or object. If the merchant does not respond within the period, the rental is closed automatically and your eligibility is released. If the merchant objects, or a damage claim is open on the contract, your declaration is placed in the platform administration's review queue and the rental stays active.",
       "noteLabel": "Note (optional)",
       "submit": "Record declaration"
     },
@@ -3516,10 +3540,15 @@
     "waitingCounterparty": "Waiting for the other party's confirmation.",
     "noDeadline": "This declaration was recorded before response periods were introduced, so it has no deadline. The merchant can confirm or object at any time.",
     "expired": {
-      "customer": "The merchant did not respond by {at}. Your declaration is now in the platform administration's review queue. The rental stays active and its obligations continue until the merchant confirms the return. A declaration alone does not close it.",
-      "merchant": "The response period ended on {at} without your response. The declaration is now in the platform administration's review queue. The rental is still active. You can still confirm receipt or object."
+      "customer": "The merchant did not respond by {at}. The rental was not closed automatically, and your declaration is now in the platform administration's review queue. The rental stays active, with its obligations, until the merchant confirms the return.",
+      "merchant": "The response period ended on {at} without your response. The rental was not closed automatically, and the declaration is now in the platform administration's review queue. The rental is still active. You can still confirm receipt or object."
     },
     "deadlineAt": "Merchant response window until {at}",
+    "deadlineHint": {
+      "merchant": "If you neither confirm receipt nor object before this time, the rental is closed automatically.",
+      "customer": "If the merchant does not respond before this time, the rental is closed automatically."
+    },
+    "closedAt": "Closed at: {at}",
     "adminReviewHint": "In the platform administration's review queue. The contract stays as it is.",
     "events": {
       "title": "Event history",
@@ -3535,7 +3564,7 @@
       "closure_request_voided": "Closure request voided",
       "auto_closure_blocked": "Automatic closure blocked",
       "response_period_expired": "No response — in review queue",
-      "auto_closure_executed": "Automatic procedural closure (no response)",
+      "auto_closure_executed": "Rental closed automatically — no merchant response",
       "contract_closed": "Contract closed",
       "pending_contract_cancelled": "Contract cancelled by administrative decision",
       "late_activation_granted": "A late-activation window was granted",

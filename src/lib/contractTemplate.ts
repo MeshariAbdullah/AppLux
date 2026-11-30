@@ -262,6 +262,17 @@ export function buildContractFromTemplate({
         en: `Late return is calculated after the agreed return deadline, taking the merchant's opening and closing hours into account. A fee of ${SAR(latePerDay)} per delayed day (${lateBasis.en}) applies, capped at the full value of the item.`,
       },
     },
+    // 20260502131900 (Product Owner, 2026-11-30) — the automatic closure
+    // after the lessor's 48 hours of silence on the lessee's return
+    // declaration. The Arabic sentence is the decided wording, verbatim.
+    {
+      id: 'return-confirmation',
+      title: { ar: 'تأكيد الإرجاع', en: 'Return confirmation' },
+      body: {
+        ar: 'إذا أقرّ المستأجر بإرجاع القطعة ولم يؤكد المؤجر الاستلام أو يعترض خلال 48 ساعة من الإقرار، يُغلق العقد تلقائيًا.',
+        en: 'If the lessee declares the item returned and the lessor neither confirms receipt nor objects within 48 hours of the declaration, the contract is closed automatically.',
+      },
+    },
     {
       id: 'cancellation',
       title: { ar: 'الإلغاء', en: 'Cancellation' },

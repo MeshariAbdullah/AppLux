@@ -22,6 +22,24 @@ import { translateError, type TranslateFn } from '@/lib/errors';
 export const ADMIN_CLOSURE_QUEUE_ACTIONS = ['void'] as const;
 export type AdminClosureQueueAction = (typeof ADMIN_CLOSURE_QUEUE_ACTIONS)[number];
 
+/** 20260502131900 — why a return declaration whose response period
+ *  ended was NOT closed automatically, as the job records it
+ *  (metadata.blocked_by of its auto_closure_blocked event). Only these
+ *  values have words; anything else shows the generic line alone. */
+const CLOSURE_BLOCKED_BY = [
+  'open_damage_case',
+  'customer_suspended',
+  'merchant_suspended',
+  'switch_off',
+  'closure_refused',
+] as const;
+
+export function closureBlockedReasonKey(blockedBy: string | null | undefined): string | null {
+  return blockedBy && (CLOSURE_BLOCKED_BY as readonly string[]).includes(blockedBy)
+    ? `admin.closures.blockedBy.${blockedBy}`
+    : null;
+}
+
 /** Refusal codes of admin_resolve_closure_request with dedicated copy.
  *  P0030 / P0031 carry other meanings in other functions, so they are
  *  mapped here, for this screen only, and not in translateError. */

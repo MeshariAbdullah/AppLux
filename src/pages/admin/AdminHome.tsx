@@ -21,6 +21,7 @@ import {
 } from '@/lib/supabase';
 import {
   adminClosureErrorMessage,
+  closureBlockedReasonKey,
   isStaleClosureRequestError,
   type AdminClosureQueueAction,
 } from '@/lib/adminClosureQueue';
@@ -701,6 +702,13 @@ export default function AdminHome() {
                               : '—',
                           })}
                         </div>
+                        {closureBlockedReasonKey(r.blocked_by) && (
+                          <div data-testid="admin-closure-blocked-by">
+                            {t('admin.closures.blockedBy.label', {
+                              reason: t(closureBlockedReasonKey(r.blocked_by) as string),
+                            })}
+                          </div>
+                        )}
                         {(() => {
                           const notice = (r.closure_notice_deliveries ?? []).find(
                             (d) => d.notice === 'return_declared',

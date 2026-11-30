@@ -10,7 +10,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Button, Card, ConfirmSheet, FormField, Sheet, StatusChip, Textarea } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { logEvent } from '@/lib/observability/log';
-import { closureGuardErrorKey } from '@/lib/pendingContractWorkflows';
+import { closureAnswerLateKey, closureGuardErrorKey } from '@/lib/pendingContractWorkflows';
 import {
   closureEventLabelKey,
   counterpartyCanAnswer,
@@ -40,6 +40,31 @@ type Props = {
   onAnswerOffered?: (offered: boolean) => void;
 };
 
+// 20260502131900 — "your answer came too late" is told once, and it
+// survives the page refresh that follows it (both pages refresh by a
+// full reload): the key is kept for this tab only and taken on the next
+// mount of the same contract's panel.
+const LATE_NOTICE_STORE = 'lend.closure.lateNotice';
+const LATE_NOTICE_KEYS = ['closure.errors.alreadyClosed', 'closure.errors.alreadyResolved'];
+function stashLateNotice(contractId: string, key: string) {
+  try {
+    window.sessionStorage.setItem(LATE_NOTICE_STORE, JSON.stringify({ contractId, key }));
+  } catch {
+    /* storage unavailable: the notice is shown until the refresh only */
+  }
+}
+function takeLateNotice(contractId: string): string | null {
+  try {
+    const raw = window.sessionStorage.getItem(LATE_NOTICE_STORE);
+    if (!raw) return null;
+    window.sessionStorage.removeItem(LATE_NOTICE_STORE);
+    const v = JSON.parse(raw) as { contractId?: unknown; key?: unknown };
+    return v.contractId === contractId && typeof v.key === 'string' && LATE_NOTICE_KEYS.includes(v.key) ? v.key : null;
+  } catch {
+    return null;
+  }
+}
+
 export function ClosureRequestPanel({ role, contractId, onChanged, onAnswerOffered }: Props) {
   const { t, formatDate } = useI18n();
   const formatAt = (iso: string | null | undefined) =>
@@ -53,9 +78,12 @@ export function ClosureRequestPanel({ role, contractId, onChanged, onAnswerOffer
   const [closureReason, setClosureReason] = useState<string | null>(null);
   const [closureVia, setClosureVia] = useState<string | null>(null);
   const [closureNote, setClosureNote] = useState<string | null>(null);
+  const [endedAt, setEndedAt] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [acting, setActing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** Dictionary key of the "answer came too late" notice, if any. */
+  const [lateNotice, setLateNotice] = useState<string | null>(null);
 
   const [nonHandoverOpen, setNonHandoverOpen] = useState(false);
   const [declareOpen, setDeclareOpen] = useState(false);
@@ -64,7 +92,9 @@ export function ClosureRequestPanel({ role, contractId, onChanged, onAnswerOffer
   const [objectOpen, setObjectOpen] = useState(false);
   const [objectReason, setObjectReason] = useState('');
 
-  const load = useCallback(async () => {
+  /** Re-reads the panel's state; returns the contract's status as read
+   *  (null when the read failed). */
+  const load = useCallback(async (): Promise<string | null> => {
     try {
       const [row, req, evts] = await Promise.all([
         fetchContractById(contractId),
@@ -75,12 +105,15 @@ export function ClosureRequestPanel({ role, contractId, onChanged, onAnswerOffer
       setClosureReason(row?.closure_reason ?? null);
       setClosureVia(row?.closure_via ?? null);
       setClosureNote(row?.closure_note ?? null);
+      setEndedAt(row?.ended_at ?? null);
       setRequest(req);
       setEvents(evts);
       setError(null);
+      return row?.status ?? '';
     } catch (err) {
       logEvent('rpc_failure', 'warn', { op: 'closure_panel_load' }, err);
       setError(t('closure.errors.load'));
+      return null;
     } finally {
       setLoading(false);
     }
@@ -89,6 +122,10 @@ export function ClosureRequestPanel({ role, contractId, onChanged, onAnswerOffer
   useEffect(() => {
     void load();
   }, [load]);
+  useEffect(() => {
+    const key = takeLateNotice(contractId);
+    if (key) setLateNotice(key);
+  }, [contractId]);
 
   const act = useCallback(
     async (fn: () => Promise<unknown>, op: string) => {
@@ -101,6 +138,24 @@ export function ClosureRequestPanel({ role, contractId, onChanged, onAnswerOffer
         return true;
       } catch (err) {
         logEvent('rpc_failure', 'warn', { op }, err);
+        // 20260502131900 — the answer came after the request was already
+        // resolved (P0031): typically the rental was closed automatically
+        // at the end of the response period. The state is re-read and the
+        // party is told what the rental is now; the open sheets are
+        // closed. No further step is offered. The notice is kept across
+        // the page refresh that onChanged performs.
+        if (closureAnswerLateKey(err, null)) {
+          const statusNow = await load();
+          setConfirmOpen(false);
+          setObjectOpen(false);
+          const lateKey = closureAnswerLateKey(err, statusNow) ?? 'closure.errors.alreadyResolved';
+          setLateNotice(lateKey);
+          if (onChanged) {
+            stashLateNotice(contractId, lateKey);
+            onChanged();
+          }
+          return false;
+        }
         // A refusal by the guards of 20260502131450 says which rule
         // applied; the state is re-read, because it usually means the
         // contract moved on. Anything else keeps the general message.
@@ -112,7 +167,7 @@ export function ClosureRequestPanel({ role, contractId, onChanged, onAnswerOffer
         setActing(false);
       }
     },
-    [load, onChanged, t],
+    [contractId, load, onChanged, t],
   );
 
   const isRequester = request != null && uid != null && request.requested_by === uid;
@@ -147,7 +202,12 @@ export function ClosureRequestPanel({ role, contractId, onChanged, onAnswerOffer
     <Card padded className="space-y-4" data-testid="closure-panel">
       <div className="flex items-center justify-between gap-3">
         <h3 className="text-[14px] font-bold text-ink-900">{t('closure.title')}</h3>
-        {contractStatus === 'ended' && closureReason && (
+        {/* An automatic closure (the merchant's 48 hours of silence) reads
+            as such — not as a confirmed return. */}
+        {contractStatus === 'ended' && closureVia === 'auto' && (
+          <StatusChip tone="neutral" dot label={t('closure.status.auto_closed')} />
+        )}
+        {contractStatus === 'ended' && closureVia !== 'auto' && closureReason && (
           <StatusChip
             tone={closureReason === 'returned' ? 'success' : 'warn'}
             dot
@@ -167,10 +227,27 @@ export function ClosureRequestPanel({ role, contractId, onChanged, onAnswerOffer
         </div>
       )}
 
+      {lateNotice && (
+        <div
+          className="rounded-xl2 bg-warn-50 ring-1 ring-warn-500/25 px-3.5 py-2.5 text-[12.5px] text-warn-700"
+          role="status"
+          data-testid="closure-late-notice"
+        >
+          {t(lateNotice)}
+        </div>
+      )}
+
       {/* Closed summary */}
       {contractStatus === 'ended' && closureReason && (
-        <div className="space-y-1 text-[12.5px] text-ink-600">
+        <div className="space-y-1 text-[12.5px] text-ink-600" data-testid="closure-closed-summary">
           {closureVia && <div>{t(`closure.via.${closureVia}`)}</div>}
+          {/* how AND when: the time of an automatic closure is part of
+              its record for both parties */}
+          {closureVia === 'auto' && endedAt && (
+            <div className="num" data-testid="closure-closed-at">
+              {t('closure.closedAt', { at: formatAt(endedAt) })}
+            </div>
+          )}
           {closureNote && <div className="text-ink-500">{closureNote}</div>}
         </div>
       )}
@@ -238,14 +315,23 @@ export function ClosureRequestPanel({ role, contractId, onChanged, onAnswerOffer
                 {t('closure.deadlineAt', { at: formatAt(request.deadline_at) })}
               </div>
             )}
+            {/* 20260502131900 — what the deadline means, to each party in
+                its own words: silence closes the rental automatically. */}
+            {phase === 'awaiting_response' && (
+              <div className="text-[12px] text-ink-600 leading-relaxed" data-testid="closure-deadline-hint">
+                {t(`closure.deadlineHint.${role}`)}
+              </div>
+            )}
             {phase === 'awaiting_no_deadline' && (
               <div className="text-[12px] text-ink-600" data-testid="closure-no-deadline">
                 {t('closure.noDeadline')}
               </div>
             )}
-            {/* The 48 hours ended without a merchant response: under
-                review, the rental still open — said to each party in
-                its own words. Nothing was closed. */}
+            {/* The 48 hours ended without a merchant response and the
+                rental was NOT closed automatically (an unresolved case,
+                a suspended account, the switch off — or it expired under
+                the earlier rule): under review, the rental still open —
+                said to each party in its own words. */}
             {phase === 'expired_unanswered' && (
               <div className="text-[12px] text-warn-700 leading-relaxed" data-testid="closure-expired">
                 {t(`closure.expired.${role}`, { at: formatAt(request.deadline_at) })}

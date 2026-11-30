@@ -174,6 +174,12 @@ export type AdminClosureQueueRow = ClosureRequestRow & {
     merchant_id: string;
   } | null;
   closure_notice_deliveries?: ClosureNoticeRow[] | null;
+  /** 20260502131900 — why a declaration whose response period ended was
+   *  NOT closed automatically (the event's metadata.blocked_by): one of
+   *  open_damage_case, customer_suspended, merchant_suspended,
+   *  switch_off, closure_refused. Absent on declarations that expired
+   *  under the earlier rule, on objections, and when the read failed. */
+  blocked_by?: string | null;
 };
 
 /** Admin: exceptional closure queue — objections, and return
@@ -190,5 +196,32 @@ export async function listAdminClosureQueue(): Promise<AdminClosureQueueRow[]> {
     .in('status', ['admin_review'])
     .order('created_at', { ascending: true });
   if (error) throw error;
-  return (data ?? []) as unknown as AdminClosureQueueRow[];
+  const rows = (data ?? []) as unknown as AdminClosureQueueRow[];
+  // Why each expired declaration was not closed automatically: the
+  // platform's own event row (administrators read contract_events
+  // itself; the parties' view does not carry this field). One read for
+  // the whole queue. It only adds a line of explanation — a failed read
+  // leaves the generic wording, never an empty queue.
+  const expired = rows.filter((r) => r.response_expired_at != null).map((r) => r.id);
+  if (expired.length > 0) {
+    try {
+      const ev = await sb
+        .from('contract_events')
+        .select('request_id, metadata, created_at')
+        .eq('event', 'auto_closure_blocked')
+        .in('request_id', expired)
+        .order('created_at', { ascending: true });
+      if (!ev.error) {
+        const by = new Map<string, string>();
+        for (const e of (ev.data ?? []) as { request_id: string | null; metadata: unknown }[]) {
+          const b = e.metadata && typeof e.metadata === 'object' ? (e.metadata as { blocked_by?: unknown }).blocked_by : null;
+          if (e.request_id && typeof b === 'string') by.set(e.request_id, b);
+        }
+        for (const r of rows) r.blocked_by = by.get(r.id) ?? null;
+      }
+    } catch {
+      /* explanation only */
+    }
+  }
+  return rows;
 }

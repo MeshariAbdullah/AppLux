@@ -784,9 +784,25 @@ export function activeRentalRouteBlock(
  *  { status: 'cancelled', reason: <finding>, via: 'admin' }. Its copy
  *  must not be the closed-rental copy: nothing was rented, nothing was
  *  returned. The finding in the metadata is never shown to a party. */
-export function contractClosedNotificationKey(metadata: unknown): 'contract_closed' | 'contract_cancelled' {
-  const status = metadata && typeof metadata === 'object' ? (metadata as { status?: unknown }).status : undefined;
-  return status === 'cancelled' ? 'contract_cancelled' : 'contract_closed';
+export type ContractClosedNotificationKey =
+  | 'contract_closed'
+  | 'contract_cancelled'
+  | 'contract_auto_closed'
+  | 'contract_auto_closed_merchant';
+
+/** 20260502131900 — the automatic closure after the merchant's 48 hours
+ *  of silence arrives as the same type with the metadata
+ *  { reason, via: 'auto' }: its own copy, in each party's words (the
+ *  customer: the hold is released; the merchant: the period ended
+ *  without an answer). No new notification type. */
+export function contractClosedNotificationKey(
+  metadata: unknown,
+  role: 'customer' | 'merchant' = 'customer',
+): ContractClosedNotificationKey {
+  const m = metadata && typeof metadata === 'object' ? (metadata as { status?: unknown; via?: unknown }) : {};
+  if (m.status === 'cancelled') return 'contract_cancelled';
+  if (m.via === 'auto') return role === 'merchant' ? 'contract_auto_closed_merchant' : 'contract_auto_closed';
+  return 'contract_closed';
 }
 
 // ---------------------------------------------------------------------
@@ -807,4 +823,18 @@ const CLOSURE_GUARD_ERROR_KEYS: Record<string, string> = {
 export function closureGuardErrorKey(err: unknown): string | null {
   const code = codeOf(err);
   return code && CLOSURE_GUARD_ERROR_KEYS[code] ? CLOSURE_GUARD_ERROR_KEYS[code] : null;
+}
+
+/** An answer (confirm / object) that arrives after the request was
+ *  already resolved — P0031, e.g. the rental was closed automatically
+ *  at the end of the response period, or the other step got there
+ *  first. On the closure panel only (P0031 means other things in other
+ *  functions). What the party reads depends on what the contract is
+ *  NOW: closed -> "this rental is already closed"; otherwise "already
+ *  handled". Neither text offers a further step. */
+export function closureAnswerLateKey(err: unknown, contractStatusNow: string | null | undefined): string | null {
+  if (codeOf(err) !== 'P0031') return null;
+  return contractStatusNow === 'ended' || contractStatusNow === 'cancelled'
+    ? 'closure.errors.alreadyClosed'
+    : 'closure.errors.alreadyResolved';
 }

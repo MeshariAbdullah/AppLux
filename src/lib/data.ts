@@ -61,8 +61,13 @@ export type Contract = {
    *  demo seeds; `null` on live rows closed before Package 1 or by a
    *  legacy path. The ONLY source that may read as a physical return. */
   closureReason?: ContractClosureReason | null;
+  /** How the contract was closed (rental_contracts.closure_via). 'auto'
+   *  = closed automatically after the merchant's 48 hours of silence on
+   *  the customer's return declaration (20260502131900). */
+  closureVia?: ContractClosureVia | null;
 };
 export type ContractClosureReason = 'returned' | 'returned_early' | 'not_handed_over';
+export type ContractClosureVia = 'merchant' | 'mutual' | 'auto' | 'admin';
 
 export type NoteStatus = 'signed' | 'pending' | 'defaulted';
 export type PromissoryNote = {
@@ -637,6 +642,9 @@ export type MerchantRentalTimelineKey =
   | 'payment-received'
   | 'due-reminder'
   | 'returned'
+  /** Closed automatically: the merchant did not answer the customer's
+   *  return declaration within 48 hours (20260502131900). */
+  | 'auto-closed'
   /** Contract ended with no documented return (legacy / unspecified). */
   | 'closed'
   /** Contract closed through the mutual non-handover path. */
@@ -683,6 +691,8 @@ export type MerchantRental = {
   closureNotes?: string;
   /** Server-derived closure reason; see Contract.closureReason. */
   closureReason?: ContractClosureReason | null;
+  /** How it was closed; see Contract.closureVia. */
+  closureVia?: ContractClosureVia | null;
   damageCaseId?: string;
   /** Friendly public reference of the open case (DC-2026-…) — the only
    *  form ever RENDERED; damageCaseId stays routing-internal. */

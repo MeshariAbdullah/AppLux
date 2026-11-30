@@ -273,6 +273,7 @@ export function adaptContract(
     handoverAt: row.handover_at,
     receiptPhotosConfirmedAt: row.receipt_photos_confirmed_at,
     closureReason: row.closure_reason ?? null,
+    closureVia: row.closure_via ?? null,
   };
 }
 
@@ -467,7 +468,12 @@ export function adaptContractToMerchantRental(
     // close — whatever closure_reason happens to hold.
     if (row.ended_at) timeline.push({ key: 'cancelled', at: row.ended_at });
   } else if (row.ended_at) {
-    if (closureReason === 'returned' || closureReason === 'returned_early') {
+    if (row.closure_via === 'auto') {
+      // 20260502131900 — closed automatically after the merchant's 48
+      // hours of silence. The merchant confirmed no receipt: the row
+      // must not read "item returned" on the merchant's own timeline.
+      timeline.push({ key: 'auto-closed', at: row.ended_at });
+    } else if (closureReason === 'returned' || closureReason === 'returned_early') {
       timeline.push({ key: 'returned', at: row.ended_at });
     } else if (closureReason === 'not_handed_over') {
       timeline.push({ key: 'not-handed-over', at: row.ended_at });
@@ -523,6 +529,7 @@ export function adaptContractToMerchantRental(
     status,
     closureStatus,
     closureReason,
+    closureVia: row.closure_via ?? null,
     damageCaseId: caseNonDismissed ? damageCase.id : undefined,
     // Friendly DC-2026-… reference for display; the UUID above is for
     // routing only and must never be rendered as text.

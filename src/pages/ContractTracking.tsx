@@ -673,7 +673,7 @@ export default function ContractTracking() {
                     current: simpleCurrentFromUIContract(contract.status),
                     requestAt: linkedInvoices[0]?.issuedAt ?? null,
                     startedAt: contract.startDate,
-                    closureDescriptionKey: closureDescriptionKeyFor(contract.closureReason),
+                    closureDescriptionKey: closureDescriptionKeyFor(contract.closureReason, contract.closureVia),
                   })
             }
           />

@@ -504,7 +504,11 @@ function cancelledJourney(
  */
 export function closureDescriptionKeyFor(
   reason: 'returned' | 'returned_early' | 'not_handed_over' | null | undefined,
+  via?: 'merchant' | 'mutual' | 'auto' | 'admin' | null,
 ): string | null {
+  // 20260502131900 — closed automatically after the merchant's 48 hours
+  // of silence on the return declaration: said as such.
+  if (via === 'auto') return 'journey.simpleDescriptions.closureAuto';
   if (reason === undefined) return null;
   if (reason === 'returned' || reason === 'returned_early') return null;
   if (reason === 'not_handed_over') return 'journey.simpleDescriptions.closureNotHandedOver';

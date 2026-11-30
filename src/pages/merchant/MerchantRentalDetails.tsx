@@ -342,6 +342,11 @@ export default function MerchantRentalDetails() {
   const endedViaDispute = Boolean(
     disputeCase && disputeCase.status !== 'dismissed' && !rental.closureReason,
   );
+  // 20260502131900 — closed automatically after 48 hours without the
+  // merchant's answer to the customer's return declaration. The merchant
+  // confirmed no receipt: the banner says what happened and when, in a
+  // neutral tone, and never "item received".
+  const autoClosed = closureState === 'closed' && !cancelled && rental.closureVia === 'auto';
   const rentalDays = (() => {
     const s = new Date(rental.startDate).getTime();
     const e = new Date(rental.endDate).getTime();
@@ -473,7 +478,32 @@ export default function MerchantRentalDetails() {
               </div>
             </div>
           )}
-          {!cancelled && closureState !== 'active' && (
+          {autoClosed && (
+            <div
+              className="rounded-xl2 p-3.5 ring-1 flex items-start gap-3 bg-canvas-100 ring-canvas-200"
+              data-testid="rental-auto-closed-banner"
+            >
+              <span className="h-10 w-10 shrink-0 rounded-xl grid place-items-center ring-1 bg-white text-ink-600 ring-canvas-200">
+                <AlertIcon size={18} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="text-[13.5px] font-semibold text-ink-900">
+                  {t('merchant.rental.outcome.autoClosedTitle')}
+                </div>
+                <div className="mt-0.5 text-[12px] leading-relaxed text-ink-600">
+                  {rental.closedAt
+                    ? t('merchant.rental.outcome.autoClosedOn', {
+                        at: formatDate(rental.closedAt, {
+                          dateStyle: 'medium',
+                          timeStyle: 'short',
+                        }),
+                      })
+                    : t('merchant.rental.outcome.autoClosedHint')}
+                </div>
+              </div>
+            </div>
+          )}
+          {!cancelled && !autoClosed && closureState !== 'active' && (
             <div
               className={cn(
                 'rounded-xl2 p-3.5 ring-1 flex items-start gap-3',
@@ -1073,6 +1103,8 @@ function eventVisual(key: MerchantRentalTimelineKey): {
       return { icon: <ClockIcon size={14} />, tone: 'bg-warn-50 text-warn-600' };
     case 'returned':
       return { icon: <CheckIcon size={14} />, tone: 'bg-canvas-200 text-ink-600' };
+    case 'auto-closed':
+      return { icon: <ClockIcon size={14} />, tone: 'bg-canvas-100 text-ink-600' };
     case 'closed':
       return { icon: <CheckIcon size={14} />, tone: 'bg-canvas-100 text-ink-500' };
     case 'not-handed-over':
