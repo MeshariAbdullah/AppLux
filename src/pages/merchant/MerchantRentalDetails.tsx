@@ -156,6 +156,9 @@ export default function MerchantRentalDetails() {
   // reads "due soon" there — so the actions of a running rental are
   // gated on this one. Null in demo mode, where no row exists.
   const [liveContractStatus, setLiveContractStatus] = useState<string | null>(null);
+  // An open return declaration the merchant can answer: its panel offers
+  // "confirm receipt & close", so the general close button is not shown.
+  const [declarationAnswerOffered, setDeclarationAnswerOffered] = useState(false);
   // Raw dispute case row (Phase-1 lifecycle) — drives the dispute
   // banner + ended-via-dispute rendering. Canonical fields only.
   const [disputeCase, setDisputeCase] = useState<DamageCaseRow | null>(null);
@@ -739,7 +742,11 @@ export default function MerchantRentalDetails() {
             )}
             {activeRentalActions && (
               <>
-                {/* Design M13: solid NAVY close + red-outlined damage. */}
+                {/* Design M13: solid NAVY close + red-outlined damage.
+                    With an open return declaration the declaration
+                    panel's "confirm receipt & close" is the one close
+                    action — the same meaning, so this one is hidden. */}
+                {!declarationAnswerOffered && (
                 <button
                   type="button"
                   data-testid="merchant-action-close"
@@ -749,6 +756,7 @@ export default function MerchantRentalDetails() {
                   <CheckIcon size={16} />
                   {t('merchant.rental.actions.close')}
                 </button>
+                )}
                 <button
                   type="button"
                   data-testid="merchant-action-damage"
@@ -833,6 +841,7 @@ export default function MerchantRentalDetails() {
               role="merchant"
               contractId={liveRental.id}
               onChanged={() => window.location.reload()}
+              onAnswerOffered={setDeclarationAnswerOffered}
             />
           )}
         </div>

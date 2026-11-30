@@ -395,8 +395,11 @@ export default function AdminHome() {
           <section>
             <SectionHeader title={t('admin.home.summary.title')} />
             <div className="grid grid-cols-2 gap-2.5">
+              {/* Live mode: the merchant and user counts are not wired to
+                  the database yet — "coming soon", never a false zero. */}
               <SummaryTile
                 label={t('admin.home.summary.merchants')}
+                soon={!demoMode}
                 value={formatNumber(merchants.totalActive)}
                 subValue={t('admin.home.summary.pendingCount', {
                   count: merchants.pending,
@@ -406,6 +409,7 @@ export default function AdminHome() {
               />
               <SummaryTile
                 label={t('admin.home.summary.users')}
+                soon={!demoMode}
                 value={formatNumber(users.totalUsers)}
                 subValue={t('admin.home.summary.verifiedCount', {
                   count: formatNumber(users.verifiedUsers),
@@ -437,7 +441,17 @@ export default function AdminHome() {
                 </Link>
               }
             />
-            {pendingMerchants.length === 0 ? (
+            {!demoMode ? (
+              // Live mode: this list is not wired yet; the merchants page is.
+              <Card padded className="text-center" data-testid="admin-approvals-soon">
+                <div className="text-[13px] font-semibold text-ink-900">
+                  {t('admin.home.modules.comingSoon')}
+                </div>
+                <div className="mt-0.5 text-[11.5px] text-ink-400">
+                  {t('admin.home.approvals.liveHint')}
+                </div>
+              </Card>
+            ) : pendingMerchants.length === 0 ? (
               <Card padded className="text-center">
                 <div className="mx-auto h-10 w-10 rounded-xl bg-success-50 text-success-600 grid place-items-center">
                   <BadgeCheckIcon size={18} />
@@ -523,6 +537,15 @@ export default function AdminHome() {
           {/* Rental limits overview */}
           <section>
             <SectionHeader title={t('admin.home.limits.title')} />
+            {!demoMode ? (
+              // Live mode: limits are not wired yet — no zero amounts.
+              <Card padded data-testid="admin-limits-soon">
+                <div className="flex items-center justify-center gap-1.5 text-[12.5px] text-ink-500">
+                  <ClockIcon size={13} />
+                  {t('admin.home.limits.comingSoon')}
+                </div>
+              </Card>
+            ) : (
             <Card padded className="space-y-4">
               <div className="flex items-start gap-3">
                 <span className="h-10 w-10 shrink-0 rounded-xl bg-success-50 text-success-600 grid place-items-center">
@@ -581,6 +604,7 @@ export default function AdminHome() {
                 {t('admin.home.limits.comingSoon')}
               </div>
             </Card>
+            )}
           </section>
 
           {/* Active cases */}
@@ -914,6 +938,7 @@ function SummaryTile({
   icon,
   tone,
   emphasize,
+  soon,
 }: {
   label: ReactNode;
   value: ReactNode;
@@ -921,7 +946,23 @@ function SummaryTile({
   icon: ReactNode;
   tone: string;
   emphasize?: boolean;
+  /** Not wired yet: shows "coming soon" instead of the value. */
+  soon?: boolean;
 }) {
+  const t = useT();
+  if (soon) {
+    return (
+      <Card padded className="space-y-2 opacity-75" data-testid="admin-summary-soon">
+        <div className={cn('h-8 w-8 rounded-lg grid place-items-center', tone)}>{icon}</div>
+        <div>
+          <div className="text-[11px] font-medium uppercase tracking-wide text-ink-400">{label}</div>
+          <div className="mt-1 text-[13px] font-semibold text-ink-500">
+            {t('admin.home.modules.comingSoon')}
+          </div>
+        </div>
+      </Card>
+    );
+  }
   return (
     <Card padded className={cn('space-y-2', emphasize && 'ring-danger-500/20')}>
       <div className={cn('h-8 w-8 rounded-lg grid place-items-center', tone)}>

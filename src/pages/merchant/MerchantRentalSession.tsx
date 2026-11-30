@@ -1908,7 +1908,7 @@ function OperationCard({
   onContinue,
   nowMs,
 }: {
-  t: (k: string) => string;
+  t: (k: string, vars?: Record<string, string | number>) => string;
   operation: OperationDraft;
   setOperation: (patch: Partial<OperationDraft>) => void;
   merchantPrimaryCategory: RentalCategoryDB | null;
@@ -1955,13 +1955,13 @@ function OperationCard({
           </div>
           <div className="text-[11.5px] text-ink-400 num">
             {operation.pricingType === 'total'
-              ? t('merchant.session.operation.totalSummary').replace(
-                  '{days}',
-                  String(Math.max(Number(operation.rentalDays) || 1, 1)),
-                )
-              : t('merchant.session.operation.summary')
-                  .replace('{days}', String(Math.max(Number(operation.rentalDays) || 1, 1)))
-                  .replace('{rate}', formatCurrency(Number(operation.dailyRate) || 0))}
+              ? t('merchant.session.operation.totalSummary', {
+                  days: Math.max(Number(operation.rentalDays) || 1, 1),
+                })
+              : t('merchant.session.operation.summary', {
+                  days: Math.max(Number(operation.rentalDays) || 1, 1),
+                  rate: formatCurrency(Number(operation.dailyRate) || 0),
+                })}
           </div>
           {parseDateTimeLocal(operation.startsAt) && rentalEnd && (
             <div className="text-[11.5px] text-ink-500 num">

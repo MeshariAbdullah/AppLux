@@ -33,9 +33,14 @@ type Props = {
   contractId: string;
   /** Parent refetch hook — called after any successful transition. */
   onChanged?: () => void;
+  /** Told whether this panel currently offers the party the answer to a
+   *  RETURN DECLARATION ("confirm receipt & close" / "object"). The
+   *  merchant's rental page then hides its own general close button, so
+   *  one action closes the rental, not two with the same meaning. */
+  onAnswerOffered?: (offered: boolean) => void;
 };
 
-export function ClosureRequestPanel({ role, contractId, onChanged }: Props) {
+export function ClosureRequestPanel({ role, contractId, onChanged, onAnswerOffered }: Props) {
   const { t, formatDate } = useI18n();
   const formatAt = (iso: string | null | undefined) =>
     iso ? formatDate(iso, { dateStyle: 'short', timeStyle: 'short' }) : '';
@@ -116,6 +121,10 @@ export function ClosureRequestPanel({ role, contractId, onChanged }: Props) {
   const phase = returnDeclarationPhase(request);
   const canAnswer = counterpartyCanAnswer(request) && !isRequester;
   const timeline = useMemo(() => events.slice(-6).reverse(), [events]);
+  const answersDeclaration = canAnswer && request?.kind === 'return_declared';
+  useEffect(() => {
+    onAnswerOffered?.(answersDeclaration);
+  }, [answersDeclaration, onAnswerOffered]);
 
   const showNonHandoverCta =
     !loading && request == null && contractStatus === 'pending';

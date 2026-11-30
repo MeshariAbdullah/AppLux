@@ -205,7 +205,7 @@ export default function MerchantDamageNew() {
           customerInitials: getInitials(customerName),
           customerCity: c?.city ?? '',
           customerMobile: c?.mobile ?? '',
-          headlineItem: `Rental ${contract.contract_number}`,
+          headlineItem: t('merchant.rental.headlineFallback', { ref: contract.contract_number }),
           category: m?.primary_category,
           startsAt,
           // Damage claim math is anchored on the item's ORIGINAL

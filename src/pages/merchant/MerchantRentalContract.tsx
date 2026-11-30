@@ -136,7 +136,7 @@ export default function MerchantRentalContract() {
       const firstItem = items[0];
       const headlineItem =
         firstItem?.item_name?.trim() ||
-        `Rental ${contract.contract_number}`;
+        t('merchant.rental.headlineFallback', { ref: contract.contract_number });
       const itemValue =
         firstItem?.replacement_value != null
           ? Number(firstItem.replacement_value)

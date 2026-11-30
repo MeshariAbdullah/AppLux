@@ -117,7 +117,7 @@ export default function MerchantRentalNote() {
           customerInitials: getInitials(customerName),
           customerCity: c?.city ?? '',
           customerMobile: c?.mobile ?? '',
-          headlineItem: `Rental ${contract.contract_number}`,
+          headlineItem: t('merchant.rental.headlineFallback', { ref: contract.contract_number }),
           category: m?.primary_category,
           note,
           startsAt,

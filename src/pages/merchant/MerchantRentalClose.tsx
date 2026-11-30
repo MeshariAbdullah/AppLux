@@ -15,7 +15,6 @@ import {
 import {
   AlertIcon,
   BadgeCheckIcon,
-  CarIcon,
   CheckIcon,
   DocIcon,
   InfoIcon,
@@ -169,7 +168,7 @@ export default function MerchantRentalClose() {
           customerInitials: getInitials(customerName),
           customerCity: c?.city ?? '',
           customerMobile: c?.mobile ?? '',
-          headlineItem: `Rental ${contract.contract_number}`,
+          headlineItem: t('merchant.rental.headlineFallback', { ref: contract.contract_number }),
           category: m?.primary_category,
           note,
           damageCase,
@@ -377,7 +376,7 @@ export default function MerchantRentalClose() {
               />
               <div className="flex items-center gap-3">
                 <span className="h-10 w-10 shrink-0 rounded-xl bg-canvas-100 text-ink-700 grid place-items-center">
-                  <CarIcon size={18} />
+                  <PackageIcon size={18} />
                 </span>
                 <div className="min-w-0">
                   <div className="text-[13.5px] font-semibold text-ink-900 truncate">
@@ -500,7 +499,7 @@ export default function MerchantRentalClose() {
               />
               <div className="flex items-center gap-3">
                 <span className="h-10 w-10 shrink-0 rounded-xl bg-canvas-100 text-ink-700 grid place-items-center">
-                  <CarIcon size={18} />
+                  <PackageIcon size={18} />
                 </span>
                 <div className="min-w-0 flex-1">
                   <div className="text-[13.5px] font-semibold text-ink-900 truncate">

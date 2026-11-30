@@ -14,8 +14,15 @@ import { gregorianLocale } from '@/lib/format/date';
 export type Locale = 'ar' | 'en';
 export type Direction = 'rtl' | 'ltr';
 
-type Dict = typeof ar;
-const dictionaries: Record<Locale, Dict> = { ar, en };
+/** A translation is a string, or — for a count that changes the wording
+ *  (Arabic: يوم واحد / يومان / 3 أيام / 11 يومًا) — one string per plural
+ *  category of Intl.PluralRules ('zero' | 'one' | 'two' | 'few' | 'many' |
+ *  'other'; 'other' is required). The count is the variable `count`, or
+ *  `days` where the key uses that name. */
+type PluralForms = Partial<Record<Intl.LDMLPluralRule, string>> & { other: string };
+type DictNode = string | PluralForms | { [key: string]: DictNode };
+type Dict = { [key: string]: DictNode };
+const dictionaries: Record<Locale, Dict> = { ar: ar as Dict, en: en as Dict };
 
 const STORAGE_KEY = 'applux.locale';
 const DEFAULT_LOCALE: Locale = 'ar';
@@ -33,7 +40,34 @@ type I18nContextValue = {
 
 const I18nContext = createContext<I18nContextValue | null>(null);
 
-function resolveKey(dict: Dict, key: string): string | undefined {
+const PLURAL_CATEGORIES = ['zero', 'one', 'two', 'few', 'many', 'other'] as const;
+
+function isPluralForms(node: unknown): node is PluralForms {
+  if (!node || typeof node !== 'object') return false;
+  const keys = Object.keys(node as object);
+  return (
+    keys.includes('other') &&
+    keys.every((k) => (PLURAL_CATEGORIES as readonly string[]).includes(k)) &&
+    keys.every((k) => typeof (node as Record<string, unknown>)[k] === 'string')
+  );
+}
+
+/** Pick the plural form for a count; exported for the unit test. */
+export function pickPlural(
+  forms: PluralForms,
+  locale: Locale,
+  count: number,
+): string {
+  const category = new Intl.PluralRules(locale === 'ar' ? 'ar' : 'en').select(count);
+  return forms[category] ?? forms.other;
+}
+
+function resolveKey(
+  dict: Dict,
+  key: string,
+  locale: Locale,
+  vars?: Record<string, string | number>,
+): string | undefined {
   const parts = key.split('.');
   let node: unknown = dict;
   for (const p of parts) {
@@ -43,7 +77,12 @@ function resolveKey(dict: Dict, key: string): string | undefined {
       return undefined;
     }
   }
-  return typeof node === 'string' ? node : undefined;
+  if (typeof node === 'string') return node;
+  if (isPluralForms(node)) {
+    const n = Number(vars?.count ?? vars?.days);
+    return Number.isFinite(n) ? pickPlural(node, locale, n) : node.other;
+  }
+  return undefined;
 }
 
 function interpolate(template: string, vars?: Record<string, string | number>) {
@@ -82,13 +121,16 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     (key: string, vars?: Record<string, string | number>) => {
       const dict = dictionaries[locale];
       const fallback = dictionaries.en;
-      const value = resolveKey(dict, key) ?? resolveKey(fallback, key) ?? key;
+      const value =
+        resolveKey(dict, key, locale, vars) ?? resolveKey(fallback, key, 'en', vars) ?? key;
       return interpolate(value, vars);
     },
     [locale],
   );
 
-  const intlLocale = locale === 'ar' ? 'ar-SA' : 'en-US';
+  // Product rule: English (Latin) digits in both languages — "500", not
+  // "٥٠٠". `-u-nu-latn` keeps the Arabic currency label and grouping.
+  const intlLocale = locale === 'ar' ? 'ar-SA-u-nu-latn' : 'en-US';
 
   const formatNumber = useCallback(
     (n: number, opts?: Intl.NumberFormatOptions) =>

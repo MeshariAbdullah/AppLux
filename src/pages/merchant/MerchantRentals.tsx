@@ -175,7 +175,7 @@ export default function MerchantRentals() {
             customerInitials: initials,
             customerCity: customer?.city ?? '',
             customerMobile: customer?.mobile ?? '',
-            headlineItem: `Rental ${r.contract_number}`,
+            headlineItem: t('merchant.rental.headlineFallback', { ref: r.contract_number }),
             startsAt: startsMap?.get(r.invoice_id),
           });
         }),

@@ -1885,6 +1885,7 @@
       "reviewStart": "Starts {date}"
     },
     "rental": {
+      "headlineFallback": "Rental {ref}",
       "title": "Rental tracking",
       "notFound": {
         "title": "Couldn't load this rental",
@@ -2560,7 +2561,8 @@
         "title": "Pending merchant approvals",
         "pending": "Pending",
         "empty": "All caught up",
-        "emptyHint": "No merchants are waiting for approval."
+        "emptyHint": "No merchants are waiting for approval.",
+        "liveHint": "Merchant applications are reviewed on the Merchants page for now."
       },
       "users": {
         "title": "Users overview",
