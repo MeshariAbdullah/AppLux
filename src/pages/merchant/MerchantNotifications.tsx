@@ -10,6 +10,7 @@ import {
   RETURN_NOTIFICATION_TYPES,
   merchantReturnNotificationTarget,
   returnNotificationInvoiceId,
+  returnNotificationCopyKey,
 } from '@/lib/returnResponsePeriod';
 import { useI18n, useT } from '@/lib/i18n';
 import {
@@ -117,7 +118,10 @@ export default function MerchantNotifications() {
         // An automatic closure (via "auto"): the merchant's own copy.
         (n.type as string) === 'contract_closed'
         ? contractClosedNotificationKey(n.metadata, 'merchant')
-        : n.type;
+        : // A return declaration / reminder / final warning is worded by the
+          // rule in force when it was written (before 20260502131900: review
+          // queue, no automatic closure).
+          returnNotificationCopyKey(n.type as string, n.created_at);
 
   const open = (n: NotificationRow) => {
     if (!n.read_at) {

@@ -806,13 +806,25 @@
       "title": "Customer return declaration",
       "body": "The customer declared the item returned. Confirm receipt or object within 48 hours of the declaration. If you do not respond within that period, the rental is closed automatically."
     },
+    "return_declared_before_rule": {
+      "title": "Customer return declaration",
+      "body": "The customer declared the item returned. Confirm receipt or object within 48 hours of the declaration. If you do not respond, the declaration is placed in the platform administration's review queue and the rental stays active."
+    },
     "return_reminder": {
       "title": "Reminder: receipt confirmation pending",
       "body": "Less than 24 hours remain to confirm receipt or object to the customer's return declaration. If you do not respond within the period, the rental is closed automatically."
     },
+    "return_reminder_before_rule": {
+      "title": "Reminder: receipt confirmation pending",
+      "body": "Less than 24 hours remain to confirm receipt or object to the customer's return declaration."
+    },
     "return_final_warning": {
       "title": "Final reminder: return declaration",
       "body": "The response period ends in less than 4 hours. Confirm receipt or object now. If you do not respond, the rental is closed automatically when the period ends."
+    },
+    "return_final_warning_before_rule": {
+      "title": "Final reminder: return declaration",
+      "body": "The response period ends in less than 4 hours. Confirm receipt or object now. If you do not respond, the declaration is placed in the platform administration's review queue and the rental stays active."
     },
     "closure_confirmed": {
       "title": "Closure confirmed",
@@ -3541,7 +3553,8 @@
     "noDeadline": "This declaration was recorded before response periods were introduced, so it has no deadline. The merchant can confirm or object at any time.",
     "expired": {
       "customer": "The merchant did not respond by {at}. The rental was not closed automatically, and your declaration is now in the platform administration's review queue. The rental stays active, with its obligations, until the merchant confirms the return.",
-      "merchant": "The response period ended on {at} without your response. The rental was not closed automatically, and the declaration is now in the platform administration's review queue. The rental is still active. You can still confirm receipt or object."
+      "merchant": "The response period ended on {at} without your response. The rental was not closed automatically, and the declaration is now in the platform administration's review queue. The rental is still active. You can still confirm receipt or object.",
+      "merchantCase": "The response period ended on {at} without your response. The rental was not closed automatically because a damage claim is open on it, and the declaration is now in the platform administration's review queue. The rental is still active."
     },
     "deadlineAt": "Merchant response window until {at}",
     "deadlineHint": {
@@ -3549,6 +3562,7 @@
       "customer": "If the merchant does not respond before this time, the rental is closed automatically."
     },
     "closedAt": "Closed at: {at}",
+    "caseHold": "This contract is under review because of the open damage claim on it. Receipt cannot be confirmed and the rental cannot be closed until the claim is settled. You can still object to the declaration.",
     "adminReviewHint": "In the platform administration's review queue. The contract stays as it is.",
     "events": {
       "title": "Event history",

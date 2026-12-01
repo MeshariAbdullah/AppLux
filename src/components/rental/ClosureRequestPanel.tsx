@@ -38,6 +38,12 @@ type Props = {
    *  merchant's rental page then hides its own general close button, so
    *  one action closes the rental, not two with the same meaning. */
   onAnswerOffered?: (offered: boolean) => void;
+  /** An unresolved damage case (open or escalated) exists on the contract.
+   *  The database then refuses to close it — by confirmation or directly
+   *  (P0022) — so the merchant is not offered "confirm receipt & close",
+   *  and is told why the declaration waits for review. An objection is
+   *  still accepted and stays offered. */
+  caseUnresolved?: boolean;
 };
 
 // 20260502131900 — "your answer came too late" is told once, and it
@@ -65,7 +71,7 @@ function takeLateNotice(contractId: string): string | null {
   }
 }
 
-export function ClosureRequestPanel({ role, contractId, onChanged, onAnswerOffered }: Props) {
+export function ClosureRequestPanel({ role, contractId, onChanged, onAnswerOffered, caseUnresolved = false }: Props) {
   const { t, formatDate } = useI18n();
   const formatAt = (iso: string | null | undefined) =>
     iso ? formatDate(iso, { dateStyle: 'short', timeStyle: 'short' }) : '';
@@ -176,7 +182,13 @@ export function ClosureRequestPanel({ role, contractId, onChanged, onAnswerOffer
   const phase = returnDeclarationPhase(request);
   const canAnswer = counterpartyCanAnswer(request) && !isRequester;
   const timeline = useMemo(() => events.slice(-6).reverse(), [events]);
-  const answersDeclaration = canAnswer && request?.kind === 'return_declared';
+  // The confirmation closes the rental, which an unresolved damage case
+  // forbids: it is offered only without one. "Offered" (for the page's
+  // general close button) means this confirmation.
+  const canConfirm = canAnswer && !(caseUnresolved && role === 'merchant');
+  const answersDeclaration = canConfirm && request?.kind === 'return_declared';
+  const caseHoldsDeclaration =
+    caseUnresolved && role === 'merchant' && canAnswer && request?.kind === 'return_declared';
   useEffect(() => {
     onAnswerOffered?.(answersDeclaration);
   }, [answersDeclaration, onAnswerOffered]);
@@ -334,7 +346,7 @@ export function ClosureRequestPanel({ role, contractId, onChanged, onAnswerOffer
                 said to each party in its own words. */}
             {phase === 'expired_unanswered' && (
               <div className="text-[12px] text-warn-700 leading-relaxed" data-testid="closure-expired">
-                {t(`closure.expired.${role}`, { at: formatAt(request.deadline_at) })}
+                {t(caseHoldsDeclaration ? 'closure.expired.merchantCase' : `closure.expired.${role}`, { at: formatAt(request.deadline_at) })}
               </div>
             )}
             {request.status === 'admin_review' && phase !== 'expired_unanswered' && (
@@ -346,8 +358,16 @@ export function ClosureRequestPanel({ role, contractId, onChanged, onAnswerOffer
             <p className="text-[12.5px] text-ink-500">{t('closure.waitingCounterparty')}</p>
           )}
 
+          {/* An unresolved damage case: the rental cannot be closed, so
+              only the objection is offered, and the reason is stated. */}
+          {caseHoldsDeclaration && (
+            <p className="text-[12.5px] text-warn-700 leading-relaxed" data-testid="closure-case-hold">
+              {t('closure.caseHold')}
+            </p>
+          )}
           {canAnswer && (
             <div className="flex gap-2" data-testid="closure-answer">
+              {canConfirm && (
               <Button
                 block
                 loading={acting}
@@ -355,6 +375,7 @@ export function ClosureRequestPanel({ role, contractId, onChanged, onAnswerOffer
               >
                 {t(`closure.confirm.${request.kind}.cta`)}
               </Button>
+              )}
               <Button
                 variant="secondary"
                 block

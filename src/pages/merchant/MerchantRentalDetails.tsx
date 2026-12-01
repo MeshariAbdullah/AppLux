@@ -872,6 +872,7 @@ export default function MerchantRentalDetails() {
               contractId={liveRental.id}
               onChanged={() => window.location.reload()}
               onAnswerOffered={setDeclarationAnswerOffered}
+              caseUnresolved={disputeCase?.status === 'open' || disputeCase?.status === 'escalated'}
             />
           )}
         </div>

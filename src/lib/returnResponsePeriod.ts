@@ -88,6 +88,37 @@ export const RETURN_NOTIFICATION_TYPES = [
 ] as const;
 
 /**
+ * The instant from which the automatic closure after the merchant's 48 hours
+ * of silence was the rule on STAGING: the apply of 20260502131900 on lend-test
+ * (2026-12-01 00:33:45 UTC). A notification written before it was written
+ * under the earlier rule — "review queue, the rental stays active" — and must
+ * still say so: it promised nothing about a closure, and that rental will not
+ * be closed by it.
+ *
+ * STAGING ONLY. In Production the rule starts at its own rollout, and with the
+ * switch off (launch condition) no notification may promise a closure at all:
+ * the wording must then come from the server (a marker written with the
+ * notification), not from a date in the client. Recorded in
+ * docs/package2-open-gaps.md.
+ */
+export const AUTO_CLOSURE_RULE_FROM = '2026-12-01T00:33:45Z';
+
+/**
+ * Wording key of a return notification of the merchant: the type itself for a
+ * notification written under the automatic-closure rule, `<type>_before_rule`
+ * for one written before it. An unreadable time counts as "before": it fails
+ * toward NOT promising a closure.
+ */
+export function returnNotificationCopyKey(
+  type: string,
+  createdAt: string | null | undefined,
+): string {
+  if (!(RETURN_NOTIFICATION_TYPES as readonly string[]).includes(type)) return type;
+  const at = createdAt ? Date.parse(createdAt) : NaN;
+  return Number.isFinite(at) && at >= Date.parse(AUTO_CLOSURE_RULE_FROM) ? type : `${type}_before_rule`;
+}
+
+/**
  * Where a merchant's return notification leads: the rental it is about,
  * taken from the notification itself (metadata.contract_id, written by
  * the server since 20260502131700). Null for any other notification and
