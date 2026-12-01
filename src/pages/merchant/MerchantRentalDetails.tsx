@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Header, Screen } from '@/components/layout';
 import { ClosureRequestPanel } from '@/components/rental/ClosureRequestPanel';
+import { objectionClaimPath } from '@/lib/returnResponsePeriod';
 import { PendingWorkflowPanel } from '@/components/rental/PendingWorkflowPanel';
 import { merchantActiveRentalActionsOffered } from '@/lib/pendingContractWorkflows';
 import { Button, Card, CardDivider, EmptyState, SectionHeader, StatusChip, type StatusTone } from '@/components/ui';
@@ -873,6 +874,10 @@ export default function MerchantRentalDetails() {
               onChanged={() => window.location.reload()}
               onAnswerOffered={setDeclarationAnswerOffered}
               caseUnresolved={disputeCase?.status === 'open' || disputeCase?.status === 'escalated'}
+              caseHref={disputeCase ? `/merchant/damages/${disputeCase.id}` : null}
+              // 20260502132000 — the objection to a return declaration is a
+              // claim: the claim form in objection mode.
+              onObjectWithClaim={() => navigate(objectionClaimPath(liveRental.id))}
             />
           )}
         </div>

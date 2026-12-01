@@ -2281,7 +2281,33 @@
         "errors": {
           "createFailed": "Could not create the report. Please try again."
         },
-        "defaultDescription": "Damage report for {contract}"
+        "defaultDescription": "Damage report for {contract}",
+        "objection": {
+          "title": "Objection to the return declaration",
+          "intro": {
+            "title": "The objection is recorded by this claim",
+            "hint": "Your objection to the customer's return declaration is recorded by opening this claim. Choose the reason, then complete the amount, the description and the evidence. The customer is asked to respond to the claim within its period, and the rental stays active until the claim ends."
+          },
+          "reason": {
+            "title": "Reason for the objection",
+            "hint": "Pick one",
+            "notReturned": "The item was not returned",
+            "notReturnedDesc": "You did not receive the item. The claim is for the item's value.",
+            "damaged": "It was returned damaged",
+            "damagedDesc": "You received the item and it is damaged. Choose the kind of damage, then the claim amount."
+          },
+          "damageType": "Kind of damage",
+          "notesRequired": "Required",
+          "notesMissing": "Describe what happened. An objection is not recorded without a description.",
+          "evidenceRequired": "At least one photo is required to show the damage.",
+          "evidenceOptional": "Photos are optional when the item was not returned. Attach whatever supports your claim, if any.",
+          "submit": "Record the objection and open the claim",
+          "confirmSheet": {
+            "title": "Record the objection by opening the claim?",
+            "description": "Your objection to {customer}'s return declaration is recorded by opening a claim of {amount} on the {item} contract. The customer is asked to respond within its period, and the rental stays active until the claim ends.",
+            "confirm": "Record objection"
+          }
+        }
       }
     },
     "damageCase": {
@@ -3489,7 +3515,10 @@
       "activeNeedsMerchant": "An active rental is closed by the merchant's confirmation that the item was returned, or automatically when the response period of the customer's return declaration ends without a response.",
       "pendingNeedsDecision": "This contract has not started. An administrator ends it only through a cancellation decision.",
       "alreadyClosed": "This rental is already closed. The page has been refreshed.",
-      "alreadyResolved": "This request has already been handled. The page has been refreshed."
+      "alreadyResolved": "This request has already been handled. The page has been refreshed.",
+      "objectionNeedsClaim": "An objection to a return declaration is recorded by opening a claim: the item was not returned, or it was returned damaged.",
+      "claimOpen": "A claim is open on this rental, and whether the item was returned is handled within it. No return declaration was recorded.",
+      "declarationBusy": "The return declaration of this rental is being processed right now. Try again in a moment."
     },
     "reason": {
       "returned": "Returned on schedule",
@@ -3513,7 +3542,8 @@
       "admin_review": "In administrative review",
       "auto_closed": "Closed automatically — no merchant response",
       "voided": "Voided",
-      "response_expired": "No response — in review queue"
+      "response_expired": "No response — in review queue",
+      "claim_path": "In the claim path"
     },
     "nonHandover": {
       "hint": "If the item was never handed over after acceptance, request an early closure confirmed by the other party. Nothing is ever recorded as handed over or returned when it wasn't.",
@@ -3523,10 +3553,10 @@
       "confirmCta": "Send request"
     },
     "declareReturn": {
-      "hint": "Returned the item? Record your declaration. The merchant gets a notification in the application and has 48 hours from your declaration to confirm or object. If the merchant does not respond within that time, the rental is closed automatically.",
+      "hint": "Returned the item? Record your declaration. The merchant gets a notification in the application and has 48 hours from your declaration to confirm receipt, or to object by opening a claim. If the merchant does not respond within that time, the rental is closed automatically.",
       "cta": "I returned the item",
       "sheetTitle": "Return declaration",
-      "sheetBody": "The merchant gets a notification in the application and has 48 hours from the time you record this declaration to confirm or object. If the merchant does not respond within the period, the rental is closed automatically and your eligibility is released. If the merchant objects, or a damage claim is open on the contract, your declaration is placed in the platform administration's review queue and the rental stays active.",
+      "sheetBody": "The merchant gets a notification in the application and has 48 hours from the time you record this declaration to confirm receipt or to object. If the merchant does not respond within the period, the rental is closed automatically and your eligibility is released. The merchant can object only by opening a claim: the item was not returned, or it was returned damaged. The case is then handled in the claim path and the rental stays active until the claim ends.",
       "noteLabel": "Note (optional)",
       "submit": "Record declaration"
     },
@@ -3553,8 +3583,7 @@
     "noDeadline": "This declaration was recorded before response periods were introduced, so it has no deadline. The merchant can confirm or object at any time.",
     "expired": {
       "customer": "The merchant did not respond by {at}. The rental was not closed automatically, and your declaration is now in the platform administration's review queue. The rental stays active, with its obligations, until the merchant confirms the return.",
-      "merchant": "The response period ended on {at} without your response. The rental was not closed automatically, and the declaration is now in the platform administration's review queue. The rental is still active. You can still confirm receipt or object.",
-      "merchantCase": "The response period ended on {at} without your response. The rental was not closed automatically because a damage claim is open on it, and the declaration is now in the platform administration's review queue. The rental is still active."
+      "merchant": "The response period ended on {at} without your response. The rental was not closed automatically, and the declaration is now in the platform administration's review queue. The rental is still active. You can still confirm receipt or object."
     },
     "deadlineAt": "Merchant response window until {at}",
     "deadlineHint": {
@@ -3562,7 +3591,16 @@
       "customer": "If the merchant does not respond before this time, the rental is closed automatically."
     },
     "closedAt": "Closed at: {at}",
-    "caseHold": "This contract is under review because of the open damage claim on it. Receipt cannot be confirmed and the rental cannot be closed until the claim is settled. You can still object to the declaration.",
+    "claimPath": {
+      "customer": "The merchant objected to your declaration by opening a claim on this rental. Your declaration is recorded. The case is now in the claim path, not under administrative review. The rental stays active until the claim ends. Open the claim and respond within its period.",
+      "customerNoDeclaration": "A claim is open on this rental, and whether the item was returned is handled within it; a return declaration is therefore not recorded now. Open the claim and respond within its period. The rental stays active until the claim ends.",
+      "merchant": "Your objection to the customer's declaration is recorded by the claim open on this rental. The case is in the claim path, not under administrative review. Receipt cannot be confirmed and the rental cannot be closed before the claim ends.",
+      "openCase": "Open the claim"
+    },
+    "bareObjection": {
+      "merchant": "Your earlier objection to the customer's declaration is recorded without a claim. An objection to a return declaration is made by opening a claim: the item was not returned, or it was returned damaged. Open a claim to complete your objection, or close the rental if you have received the item.",
+      "cta": "Open a claim"
+    },
     "adminReviewHint": "In the platform administration's review queue. The contract stays as it is.",
     "events": {
       "title": "Event history",
@@ -3574,6 +3612,7 @@
       "notice_delivered": "Notice delivered — response window started",
       "closure_confirmed": "Closure confirmed",
       "closure_objected": "Closure objected",
+      "closure_objected_by_claim": "Merchant objected by opening a claim",
       "closure_admin_resolved": "Administrative decision on the request",
       "closure_request_voided": "Closure request voided",
       "auto_closure_blocked": "Automatic closure blocked",

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Navigate, useNavigate, useParams } from 'react-router-dom';
+import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Header, Screen } from '@/components/layout';
 import {
   Button,
@@ -34,6 +34,8 @@ import { ActiveRentalRouteNotice } from '@/components/rental/ActiveRentalRouteNo
 import { useActiveRentalRouteGuard } from '@/lib/useActiveRentalRouteGuard';
 import { isRentalFinalized } from '@/lib/format/rentalFinalization';
 import { useSensitiveFlow } from '@/lib/session/flowGuard';
+import { closureGuardErrorKey } from '@/lib/pendingContractWorkflows';
+import { objectionClaimReady, type ObjectionReason } from '@/lib/returnResponsePeriod';
 import { useI18n, useT } from '@/lib/i18n';
 import { prepareEvidenceImage, PrepareImageError } from '@/lib/image/prepareEvidenceImage';
 import { useStore } from '@/lib/store';
@@ -121,6 +123,14 @@ export default function MerchantDamageNew() {
   const { formatCurrency } = useI18n();
   const navigate = useNavigate();
   const { id } = useParams();
+  // 20260502132000 (Product Owner, 2026-12-01) — OBJECTION MODE: the
+  // merchant objects to the customer's return declaration by opening
+  // this claim. The same form and the same insert; the reason is chosen
+  // first ("not returned" / "returned damaged"), a description is
+  // required, and a photo is required for a damaged item. The database
+  // treats every claim the same, whichever page opened it.
+  const [searchParams] = useSearchParams();
+  const objectionMode = searchParams.get('objection') === '1';
   const { merchantRentals, reportDamage } = useStore();
   const supabaseAuth = useSupabaseAuth();
   const galleryInputRef = useRef<HTMLInputElement>(null);
@@ -226,6 +236,7 @@ export default function MerchantDamageNew() {
   const rental = liveRental ?? demoRental;
 
   const [severity, setSeverity] = useState<MerchantDamageSeverity | null>(null);
+  const [objectionReason, setObjectionReason] = useState<ObjectionReason | null>(null);
   const [claim, setClaim] = useState<string>('');
   const [claimTouched, setClaimTouched] = useState(false);
   const [notes, setNotes] = useState('');
@@ -268,7 +279,7 @@ export default function MerchantDamageNew() {
     return (
       <ActiveRentalRouteNotice
         contractId={id}
-        title={t('merchant.damage.new.title')}
+        title={t(objectionMode ? 'merchant.damage.new.objection.title' : 'merchant.damage.new.title')}
         state={guard.state}
         onRetry={() => {
           setReloadKey((k) => k + 1);
@@ -409,7 +420,30 @@ export default function MerchantDamageNew() {
   // value-only check.
   const itemValueCap = Number(rental.itemValue) || 0;
   const claimOverCap = itemValueCap > 0 && claimValue > itemValueCap;
-  const canSubmit = severity !== null && claimValue > 0 && !claimOverCap;
+  const canSubmit = objectionMode
+    ? objectionClaimReady({
+        reason: objectionReason,
+        severity,
+        claim: claimValue,
+        itemValueCap,
+        description: notes,
+        evidenceCount: evidence.length,
+      })
+    : severity !== null && claimValue > 0 && !claimOverCap;
+
+  // Objection mode: the reason decides the case type. "Not returned" is
+  // the non-return case (the item's value); "returned damaged" leaves the
+  // choice between partial and total damage.
+  const onSelectObjectionReason = (reason: ObjectionReason) => {
+    setObjectionReason(reason);
+    if (reason === 'not_returned') {
+      setSeverity('non-return');
+      if (!claimTouched) setClaim(String(suggestedClaim('non-return', rental.itemValue, rental.liabilityTotal)));
+    } else if (severity === 'non-return' || severity === null) {
+      setSeverity(null);
+      if (!claimTouched) setClaim('');
+    }
+  };
 
   const onSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -463,9 +497,12 @@ export default function MerchantDamageNew() {
           claim_amount: claimValue,
           // Localized default (Arabic-first app): the previous literal
           // English string surfaced verbatim on the case screens.
-          description:
-            notes ||
-            t('merchant.damage.new.defaultDescription', { contract: rental.contractRef }),
+          // Objection mode: the merchant's own description, always (it is
+          // required there) — never a default text.
+          description: objectionMode
+            ? notes.trim()
+            : notes ||
+              t('merchant.damage.new.defaultDescription', { contract: rental.contractRef }),
         });
 
         // Phase 4A invalidation — IMMEDIATELY after mutation success,
@@ -527,11 +564,18 @@ export default function MerchantDamageNew() {
           { op: 'create_damage_case' },
           err,
         );
+        // 20260502132000 — refusals with their own plain message: the
+        // declaration is being processed right now (P0037: try again), a
+        // bare objection (P0035), a claim already open (P0036).
+        const ruleKey = closureGuardErrorKey(err);
+        const ruleCode = (err as { code?: unknown })?.code;
         setSubmitError(
-          withSupportId(
-            translateError(err, t, 'merchant.damage.new.errors.createFailed'),
-            eventId,
-          ),
+          ruleKey && typeof ruleCode === 'string' && ['P0035', 'P0036', 'P0037'].includes(ruleCode)
+            ? t(ruleKey)
+            : withSupportId(
+                translateError(err, t, 'merchant.damage.new.errors.createFailed'),
+                eventId,
+              ),
         );
         setSubmitting(false);
         setConfirmOpen(false);
@@ -557,7 +601,7 @@ export default function MerchantDamageNew() {
   return (
     <>
       <Header
-        title={t('merchant.damage.new.title')}
+        title={t(objectionMode ? 'merchant.damage.new.objection.title' : 'merchant.damage.new.title')}
         subtitle={rental.contractRef}
         showBack
       />
@@ -566,13 +610,16 @@ export default function MerchantDamageNew() {
           <form className="space-y-4" onSubmit={onSubmit} noValidate>
             {/* M15 warning banner — opening a case halts the normal
                 return path; shown FIRST per the design. */}
-            <div className="rounded-xl2 bg-danger-50 ring-1 ring-danger-500/20 px-4 py-3">
+            <div
+              className="rounded-xl2 bg-danger-50 ring-1 ring-danger-500/20 px-4 py-3"
+              data-testid={objectionMode ? 'objection-intro' : undefined}
+            >
               <div className="text-[12.5px] font-bold text-danger-700 flex items-center gap-1.5">
                 <AlertIcon size={13} />
-                {t('merchant.damage.new.warn.title')}
+                {t(objectionMode ? 'merchant.damage.new.objection.intro.title' : 'merchant.damage.new.warn.title')}
               </div>
               <p className="mt-1 text-[12.5px] text-danger-700/90 leading-[1.8]">
-                {t('merchant.damage.new.warn.hint')}
+                {t(objectionMode ? 'merchant.damage.new.objection.intro.hint' : 'merchant.damage.new.warn.hint')}
               </p>
             </div>
 
@@ -598,10 +645,70 @@ export default function MerchantDamageNew() {
               </div>
             </Card>
 
-            {/* Severity */}
-            <Card padded className="space-y-3">
+            {/* Objection mode: the reason comes first, and it is required. */}
+            {objectionMode && (
+              <Card padded className="space-y-3" data-testid="objection-reason">
+                <SectionHeader
+                  title={t('merchant.damage.new.objection.reason.title')}
+                  className="mb-0"
+                  action={
+                    <span className="text-[11.5px] text-ink-400">
+                      {t('merchant.damage.new.objection.reason.hint')}
+                    </span>
+                  }
+                />
+                <div className="space-y-2">
+                  {(
+                    [
+                      { key: 'not_returned', label: 'notReturned', icon: <PackageIcon size={18} /> },
+                      { key: 'damaged', label: 'damaged', icon: <GavelIcon size={18} /> },
+                    ] as const
+                  ).map((o) => {
+                    const active = objectionReason === o.key;
+                    return (
+                      <button
+                        key={o.key}
+                        type="button"
+                        data-testid={`objection-reason-${o.key}`}
+                        aria-pressed={active}
+                        onClick={() => onSelectObjectionReason(o.key)}
+                        className={cn(
+                          'w-full text-start flex items-start gap-3 rounded-xl2 bg-white p-3.5 ring-1 transition-all',
+                          active ? 'ring-danger-500/60 ring-2 bg-danger-50/60' : 'hairline hover:ring-gold-200/70',
+                        )}
+                      >
+                        <span className="h-10 w-10 shrink-0 rounded-xl grid place-items-center bg-danger-50 text-danger-600">
+                          {o.icon}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="text-[13.5px] font-semibold text-ink-900">
+                            {t(`merchant.damage.new.objection.reason.${o.label}`)}
+                          </div>
+                          <div className="mt-0.5 text-[11.5px] text-ink-500 leading-relaxed">
+                            {t(`merchant.damage.new.objection.reason.${o.label}Desc`)}
+                          </div>
+                        </div>
+                        <span
+                          className={cn(
+                            'h-5 w-5 mt-0.5 rounded-full grid place-items-center shrink-0',
+                            active ? 'bg-danger-600 ring-1 ring-danger-600' : 'bg-white ring-1 hairline',
+                          )}
+                        >
+                          {active && <span className="h-2 w-2 rounded-full bg-white" />}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </Card>
+            )}
+
+            {/* Severity — in objection mode only for "returned damaged",
+                and then only the two kinds of damage. */}
+            {(!objectionMode || objectionReason === 'damaged') && (
+            <Card padded className="space-y-3" data-testid="damage-severity">
               <SectionHeader
-                title={t('merchant.damage.new.severity.title')}
+                title={t(objectionMode ? 'merchant.damage.new.objection.damageType' : 'merchant.damage.new.severity.title')}
                 className="mb-0"
                 action={
                   <span className="text-[11.5px] text-ink-400">
@@ -610,7 +717,7 @@ export default function MerchantDamageNew() {
                 }
               />
               <div className="space-y-2">
-                {SEVERITY_OPTIONS.map((o) => {
+                {SEVERITY_OPTIONS.filter((o) => !objectionMode || o.key !== 'non-return').map((o) => {
                   const active = severity === o.key;
                   const style = SEVERITY_STYLE[o.tone];
                   return (
@@ -659,6 +766,7 @@ export default function MerchantDamageNew() {
                 })}
               </div>
             </Card>
+            )}
 
             {/* Claim amount */}
             <Card padded className="space-y-3">
@@ -751,6 +859,23 @@ export default function MerchantDamageNew() {
                 className="sr-only"
                 onChange={(e) => void onFiles(e.target.files, cameraInputRef)}
               />
+
+              {/* Objection mode: when a photo is required and when not. */}
+              {objectionMode && objectionReason && (
+                <p
+                  className={cn(
+                    'text-[12px] leading-relaxed',
+                    objectionReason === 'damaged' && evidence.length === 0 ? 'text-danger-700' : 'text-ink-500',
+                  )}
+                  data-testid="objection-evidence-rule"
+                >
+                  {t(
+                    objectionReason === 'damaged'
+                      ? 'merchant.damage.new.objection.evidenceRequired'
+                      : 'merchant.damage.new.objection.evidenceOptional',
+                  )}
+                </p>
+              )}
 
               {/* Photography tips — shown only when no evidence yet */}
               {evidence.length === 0 && (
@@ -867,11 +992,14 @@ export default function MerchantDamageNew() {
                 className="mb-0"
                 action={
                   <span className="text-[11.5px] text-ink-400">
-                    {t('common.optional')}
+                    {t(objectionMode ? 'merchant.damage.new.objection.notesRequired' : 'common.optional')}
                   </span>
                 }
               />
-              <FormField label={t('merchant.damage.new.notes.label')}>
+              <FormField
+                label={t('merchant.damage.new.notes.label')}
+                hint={objectionMode && notes.trim() === '' ? t('merchant.damage.new.objection.notesMissing') : undefined}
+              >
                 <Textarea
                   rows={3}
                   placeholder={t('merchant.damage.new.notes.placeholder')}
@@ -916,7 +1044,7 @@ export default function MerchantDamageNew() {
               leading={<AlertIcon size={16} />}
               className="!bg-danger-600 hover:!bg-danger-700 active:!bg-danger-700 disabled:!bg-danger-600/50"
             >
-              {t('merchant.damage.new.submit')}
+              {t(objectionMode ? 'merchant.damage.new.objection.submit' : 'merchant.damage.new.submit')}
             </Button>
           </form>
         </div>
@@ -936,13 +1064,22 @@ export default function MerchantDamageNew() {
         open={confirmOpen}
         onClose={() => (submitting ? undefined : setConfirmOpen(false))}
         onConfirm={handleConfirmedReport}
-        title={t('merchant.damage.new.confirmSheet.title')}
-        description={t('merchant.damage.new.confirmSheet.description', {
-          item: rental.item,
-          customer: rental.customerName,
-          amount: formatCurrency(claimValue),
-        })}
-        confirmLabel={t('merchant.damage.new.confirmSheet.confirm')}
+        title={t(objectionMode ? 'merchant.damage.new.objection.confirmSheet.title' : 'merchant.damage.new.confirmSheet.title')}
+        description={t(
+          objectionMode
+            ? 'merchant.damage.new.objection.confirmSheet.description'
+            : 'merchant.damage.new.confirmSheet.description',
+          {
+            item: rental.item,
+            customer: rental.customerName,
+            amount: formatCurrency(claimValue),
+          },
+        )}
+        confirmLabel={t(
+          objectionMode
+            ? 'merchant.damage.new.objection.confirmSheet.confirm'
+            : 'merchant.damage.new.confirmSheet.confirm',
+        )}
         cancelLabel={t('common.cancel')}
         icon={<AlertIcon size={18} />}
         tone="danger"

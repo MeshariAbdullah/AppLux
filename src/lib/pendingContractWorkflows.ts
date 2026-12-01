@@ -818,6 +818,10 @@ const CLOSURE_GUARD_ERROR_KEYS: Record<string, string> = {
   P0189: 'closure.errors.pendingNeedsDecision',
   P0185: 'errors.activationBlocked',
   P0173: 'errors.activationDeadlinePassed',
+  // 20260502132000 — an objection to a return declaration is a claim.
+  P0035: 'closure.errors.objectionNeedsClaim',
+  P0036: 'closure.errors.claimOpen',
+  P0037: 'closure.errors.declarationBusy',
 };
 
 export function closureGuardErrorKey(err: unknown): string | null {

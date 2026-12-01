@@ -7,6 +7,7 @@
 // SECURITY DEFINER RPCs; nothing here mutates tables directly.
 // =====================================================================
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Button, Card, ConfirmSheet, FormField, Sheet, StatusChip, Textarea } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { logEvent } from '@/lib/observability/log';
@@ -14,11 +15,13 @@ import { closureAnswerLateKey, closureGuardErrorKey } from '@/lib/pendingContrac
 import {
   closureEventLabelKey,
   counterpartyCanAnswer,
+  returnDeclarationClaimState,
   returnDeclarationPhase,
 } from '@/lib/returnResponsePeriod';
 import {
   confirmContractClosure,
   fetchContractById,
+  fetchLatestReturnDeclaration,
   fetchLiveClosureRequest,
   listContractEvents,
   objectContractClosure,
@@ -38,12 +41,20 @@ type Props = {
    *  merchant's rental page then hides its own general close button, so
    *  one action closes the rental, not two with the same meaning. */
   onAnswerOffered?: (offered: boolean) => void;
-  /** An unresolved damage case (open or escalated) exists on the contract.
-   *  The database then refuses to close it — by confirmation or directly
-   *  (P0022) — so the merchant is not offered "confirm receipt & close",
-   *  and is told why the declaration waits for review. An objection is
-   *  still accepted and stays offered. */
+  /** An unresolved damage / non-return case (open or escalated) exists on
+   *  the contract. 20260502132000: that claim IS the merchant's objection
+   *  to a return declaration — the case is in the claim path, not under
+   *  review. The database refuses to close the rental meanwhile (P0022)
+   *  and refuses a new return declaration (P0036): no answer button and
+   *  no declare button are offered, and each party is told where the
+   *  case stands, with a link to the claim. */
   caseUnresolved?: boolean;
+  /** Where this party opens that claim (its own case page). */
+  caseHref?: string | null;
+  /** The merchant objects to a return declaration by opening a claim:
+   *  the page leads to the claim form in objection mode. Without it the
+   *  objection button of a return declaration is not shown. */
+  onObjectWithClaim?: () => void;
 };
 
 // 20260502131900 — "your answer came too late" is told once, and it
@@ -71,14 +82,26 @@ function takeLateNotice(contractId: string): string | null {
   }
 }
 
-export function ClosureRequestPanel({ role, contractId, onChanged, onAnswerOffered, caseUnresolved = false }: Props) {
+export function ClosureRequestPanel({
+  role,
+  contractId,
+  onChanged,
+  onAnswerOffered,
+  caseUnresolved = false,
+  caseHref = null,
+  onObjectWithClaim,
+}: Props) {
   const { t, formatDate } = useI18n();
+  const navigate = useNavigate();
   const formatAt = (iso: string | null | undefined) =>
     iso ? formatDate(iso, { dateStyle: 'short', timeStyle: 'short' }) : '';
   const { session } = useSupabaseAuth();
   const uid = session?.user?.id ?? null;
 
   const [request, setRequest] = useState<ClosureRequestRow | null>(null);
+  /** The latest return declaration, whatever its status (a claim marks it
+   *  'objected', which is no longer live). */
+  const [declaration, setDeclaration] = useState<ClosureRequestRow | null>(null);
   const [events, setEvents] = useState<ContractEventRow[]>([]);
   const [contractStatus, setContractStatus] = useState<string>('');
   const [closureReason, setClosureReason] = useState<string | null>(null);
@@ -102,10 +125,13 @@ export function ClosureRequestPanel({ role, contractId, onChanged, onAnswerOffer
    *  (null when the read failed). */
   const load = useCallback(async (): Promise<string | null> => {
     try {
-      const [row, req, evts] = await Promise.all([
+      const [row, req, evts, decl] = await Promise.all([
         fetchContractById(contractId),
         fetchLiveClosureRequest(contractId),
         listContractEvents(contractId),
+        // not essential to the panel: a failed read leaves the claim-path
+        // wording to what the live request alone shows
+        fetchLatestReturnDeclaration(contractId).catch(() => null),
       ]);
       setContractStatus(row?.status ?? '');
       setClosureReason(row?.closure_reason ?? null);
@@ -113,6 +139,7 @@ export function ClosureRequestPanel({ role, contractId, onChanged, onAnswerOffer
       setClosureNote(row?.closure_note ?? null);
       setEndedAt(row?.ended_at ?? null);
       setRequest(req);
+      setDeclaration(decl);
       setEvents(evts);
       setError(null);
       return row?.status ?? '';
@@ -182,13 +209,35 @@ export function ClosureRequestPanel({ role, contractId, onChanged, onAnswerOffer
   const phase = returnDeclarationPhase(request);
   const canAnswer = counterpartyCanAnswer(request) && !isRequester;
   const timeline = useMemo(() => events.slice(-6).reverse(), [events]);
-  // The confirmation closes the rental, which an unresolved damage case
+  // 20260502132000 — a return declaration and the claims of its rental.
+  //   claim_path      an unresolved claim contests the declaration (the
+  //                   live one, or the one the claim marked 'objected'):
+  //                   in the claim path, not under review; nothing to
+  //                   answer here, nothing to declare;
+  //   bare_objection  an earlier objection recorded without a claim: the
+  //                   merchant is asked to open one.
+  const isReturnDeclaration = request?.kind === 'return_declared';
+  const contested = request && isReturnDeclaration ? request : declaration;
+  const claimState =
+    contractStatus === 'active' ? returnDeclarationClaimState(contested, caseUnresolved) : 'none';
+  const inClaimPath = claimState === 'claim_path';
+  /** The declaration the claim-path card shows (live or 'objected'). */
+  const contestedDeclaration = inClaimPath ? contested : null;
+  // An unresolved claim without any declaration: the customer cannot
+  // declare a return now (P0036) and is told so.
+  const claimBlocksDeclaring =
+    role === 'customer' && caseUnresolved && contractStatus === 'active' && !inClaimPath && request == null;
+  // The confirmation closes the rental, which an unresolved claim
   // forbids: it is offered only without one. "Offered" (for the page's
   // general close button) means this confirmation.
-  const canConfirm = canAnswer && !(caseUnresolved && role === 'merchant');
-  const answersDeclaration = canConfirm && request?.kind === 'return_declared';
-  const caseHoldsDeclaration =
-    caseUnresolved && role === 'merchant' && canAnswer && request?.kind === 'return_declared';
+  const canConfirm = canAnswer && !(isReturnDeclaration && caseUnresolved);
+  // The objection: a sheet for a non-handover request; for a return
+  // declaration the claim form (objection mode) — and none at all once a
+  // claim is open, because that claim is the objection.
+  const canObject =
+    canAnswer &&
+    (isReturnDeclaration ? !caseUnresolved && role === 'merchant' && onObjectWithClaim != null : true);
+  const answersDeclaration = canConfirm && isReturnDeclaration;
   useEffect(() => {
     onAnswerOffered?.(answersDeclaration);
   }, [answersDeclaration, onAnswerOffered]);
@@ -196,13 +245,15 @@ export function ClosureRequestPanel({ role, contractId, onChanged, onAnswerOffer
   const showNonHandoverCta =
     !loading && request == null && contractStatus === 'pending';
   const showDeclareCta =
-    !loading && request == null && contractStatus === 'active' && role === 'customer';
+    !loading && request == null && contractStatus === 'active' && role === 'customer' && !caseUnresolved;
 
   if (
     loading ||
     (!request &&
       !showNonHandoverCta &&
       !showDeclareCta &&
+      !inClaimPath &&
+      !claimBlocksDeclaring &&
       contractStatus !== 'ended' &&
       contractStatus !== 'cancelled' &&
       timeline.length === 0)
@@ -296,8 +347,51 @@ export function ClosureRequestPanel({ role, contractId, onChanged, onAnswerOffer
         </div>
       )}
 
+      {/* An unresolved claim and no declaration: nothing to declare now. */}
+      {claimBlocksDeclaring && (
+        <div className="space-y-2" data-testid="closure-claim-blocks-declaring">
+          <p className="text-[12.5px] text-ink-600 leading-relaxed">
+            {t('closure.claimPath.customerNoDeclaration')}
+          </p>
+          {caseHref && (
+            <Button variant="secondary" block onClick={() => navigate(caseHref)}>
+              {t('closure.claimPath.openCase')}
+            </Button>
+          )}
+        </div>
+      )}
+
+      {/* A return declaration contested by an unresolved claim: in the
+          claim path — not under review, nothing to answer here. */}
+      {contestedDeclaration && (
+        <div className="space-y-3" data-testid="closure-claim-path">
+          <div className="rounded-xl2 bg-canvas-100 ring-1 ring-canvas-200 px-3.5 py-3 space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[12.5px] font-semibold text-ink-900">
+                {t('closure.kind.return_declared')}
+              </span>
+              <StatusChip tone="warn" dot label={t('closure.status.claim_path')} />
+            </div>
+            <div className="text-[11.5px] text-ink-500 num">
+              {formatAt(contestedDeclaration.created_at)}
+            </div>
+            {contestedDeclaration.request_note && (
+              <div className="text-[12px] text-ink-600">{contestedDeclaration.request_note}</div>
+            )}
+            <div className="text-[12px] text-warn-700 leading-relaxed" data-testid="closure-claim-path-text">
+              {t(`closure.claimPath.${role}`)}
+            </div>
+          </div>
+          {caseHref && (
+            <Button variant="secondary" block onClick={() => navigate(caseHref)} data-testid="closure-claim-path-open">
+              {t('closure.claimPath.openCase')}
+            </Button>
+          )}
+        </div>
+      )}
+
       {/* Live request */}
-      {request && (
+      {request && !inClaimPath && (
         <div className="space-y-3">
           <div className="rounded-xl2 bg-canvas-100 ring-1 ring-canvas-200 px-3.5 py-3 space-y-1.5">
             <div className="flex items-center justify-between gap-2">
@@ -346,7 +440,7 @@ export function ClosureRequestPanel({ role, contractId, onChanged, onAnswerOffer
                 said to each party in its own words. */}
             {phase === 'expired_unanswered' && (
               <div className="text-[12px] text-warn-700 leading-relaxed" data-testid="closure-expired">
-                {t(caseHoldsDeclaration ? 'closure.expired.merchantCase' : `closure.expired.${role}`, { at: formatAt(request.deadline_at) })}
+                {t(`closure.expired.${role}`, { at: formatAt(request.deadline_at) })}
               </div>
             )}
             {request.status === 'admin_review' && phase !== 'expired_unanswered' && (
@@ -354,18 +448,26 @@ export function ClosureRequestPanel({ role, contractId, onChanged, onAnswerOffer
             )}
           </div>
 
+          {/* An earlier objection recorded WITHOUT a claim (before
+              20260502132000): the merchant is asked to open one. */}
+          {claimState === 'bare_objection' && role === 'merchant' && (
+            <div className="space-y-2" data-testid="closure-bare-objection">
+              <p className="text-[12.5px] text-warn-700 leading-relaxed">
+                {t('closure.bareObjection.merchant')}
+              </p>
+              {onObjectWithClaim && (
+                <Button variant="secondary" block disabled={acting} onClick={onObjectWithClaim}>
+                  {t('closure.bareObjection.cta')}
+                </Button>
+              )}
+            </div>
+          )}
+
           {request.status === 'open' && isRequester && (
             <p className="text-[12.5px] text-ink-500">{t('closure.waitingCounterparty')}</p>
           )}
 
-          {/* An unresolved damage case: the rental cannot be closed, so
-              only the objection is offered, and the reason is stated. */}
-          {caseHoldsDeclaration && (
-            <p className="text-[12.5px] text-warn-700 leading-relaxed" data-testid="closure-case-hold">
-              {t('closure.caseHold')}
-            </p>
-          )}
-          {canAnswer && (
+          {canAnswer && (canConfirm || canObject) && (
             <div className="flex gap-2" data-testid="closure-answer">
               {canConfirm && (
               <Button
@@ -376,14 +478,21 @@ export function ClosureRequestPanel({ role, contractId, onChanged, onAnswerOffer
                 {t(`closure.confirm.${request.kind}.cta`)}
               </Button>
               )}
+              {canObject && (
               <Button
                 variant="secondary"
                 block
                 disabled={acting}
-                onClick={() => setObjectOpen(true)}
+                onClick={() => {
+                  // A return declaration is objected to by a claim: the
+                  // claim form, never the free-text sheet (P0035).
+                  if (isReturnDeclaration) onObjectWithClaim?.();
+                  else setObjectOpen(true);
+                }}
               >
                 {t('closure.object.cta')}
               </Button>
+              )}
             </div>
           )}
         </div>
@@ -495,7 +604,8 @@ export function ClosureRequestPanel({ role, contractId, onChanged, onAnswerOffer
             loading={acting}
             disabled={objectReason.trim() === ''}
             onClick={async () => {
-              if (!request) return;
+              // never for a return declaration: its objection is a claim
+              if (!request || request.kind === 'return_declared') return;
               const ok = await act(
                 () => objectContractClosure(request.id, objectReason.trim()),
                 'object_contract_closure',

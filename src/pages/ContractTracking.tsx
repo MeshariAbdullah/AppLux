@@ -966,6 +966,10 @@ export default function ContractTracking() {
               role="customer"
               contractId={liveContract.id}
               onChanged={() => window.location.reload()}
+              // 20260502132000 — an unresolved claim is the merchant's
+              // objection: claim path, no new declaration meanwhile.
+              caseUnresolved={disputeCase?.status === 'open' || disputeCase?.status === 'escalated'}
+              caseHref={disputeCase ? `/disputes/${disputeCase.id}` : null}
             />
           )}
         </div>

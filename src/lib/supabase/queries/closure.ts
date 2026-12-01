@@ -134,6 +134,24 @@ export async function fetchLiveClosureRequest(
   return (data as ClosureRequestRow | null) ?? null;
 }
 
+/** The contract's latest RETURN DECLARATION, whatever its status — the
+ *  live one, or the one a claim marked 'objected' (20260502132000). */
+export async function fetchLatestReturnDeclaration(
+  contractId: string,
+): Promise<ClosureRequestRow | null> {
+  const sb = requireSupabase();
+  const { data, error } = await sb
+    .from('contract_closure_requests')
+    .select('*')
+    .eq('contract_id', contractId)
+    .eq('kind', 'return_declared')
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw error;
+  return (data as ClosureRequestRow | null) ?? null;
+}
+
 /** The contract's timeline as its parties may read it. Read from the
  *  view contract_events_shared (20260502131550): every event of the
  *  contract, administrative ones included, without the actor's id and

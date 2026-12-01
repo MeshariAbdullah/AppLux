@@ -247,6 +247,7 @@ export {
   objectContractClosure,
   adminResolveClosureRequest,
   fetchLiveClosureRequest,
+  fetchLatestReturnDeclaration,
   listContractEvents,
   listAdminClosureQueue,
 } from './queries/closure';

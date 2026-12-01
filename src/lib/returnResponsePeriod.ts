@@ -158,5 +158,77 @@ export function closureEventLabelKey(event: string, reason: string | null | unde
   if (event === 'auto_closure_blocked' && reason === 'response_period_expired') {
     return 'closure.events.response_period_expired';
   }
+  // 20260502132000 — the merchant's objection to a return declaration is
+  // the claim itself: the event carries the reason 'damage_claim'.
+  if (event === 'closure_objected' && reason === 'damage_claim') {
+    return 'closure.events.closure_objected_by_claim';
+  }
   return `closure.events.${event}`;
+}
+
+// ---------------------------------------------------------------------
+// 20260502132000 (Product Owner, 2026-12-01) — the merchant objects to a
+// return declaration by OPENING A CLAIM (non-return, or returned
+// damaged), never by a bare statement. The claim marks the declaration
+// 'objected'; the case is then in the claim path, not under review.
+// ---------------------------------------------------------------------
+
+/** What a return declaration is, for the screens, once claims are taken
+ *  into account. */
+export type ReturnDeclarationClaimState =
+  /** Nothing of this rule applies (no declaration, or it is simply live). */
+  | 'none'
+  /** An unresolved claim contests the declaration: claim path. */
+  | 'claim_path'
+  /** An earlier objection recorded WITHOUT a claim (before the rule):
+   *  still in the review queue until the merchant opens a claim, closes
+   *  the rental, or an administrator sets the declaration aside. */
+  | 'bare_objection';
+
+/**
+ * `declaration` is the contract's latest return declaration, whatever its
+ * status (the live one, or the one a claim marked 'objected').
+ * `caseUnresolved`: a damage / non-return case of the contract is open or
+ * escalated.
+ */
+export function returnDeclarationClaimState(
+  declaration: ResponsePeriodRequest | null | undefined,
+  caseUnresolved: boolean,
+): ReturnDeclarationClaimState {
+  if (!declaration || declaration.kind !== 'return_declared') return 'none';
+  const live = declaration.status === 'open' || declaration.status === 'admin_review';
+  if (caseUnresolved) return live || declaration.status === 'objected' ? 'claim_path' : 'none';
+  return returnDeclarationPhase(declaration) === 'objected' ? 'bare_objection' : 'none';
+}
+
+/** The claim form opened to record an objection (objection mode). */
+export function objectionClaimPath(contractId: string): string {
+  return `/merchant/rentals/${contractId}/damage/new?objection=1`;
+}
+
+export type ObjectionReason = 'not_returned' | 'damaged';
+
+/**
+ * May the objection claim be submitted? The reason is chosen; for
+ * "returned damaged" the kind of damage too; the amount is positive and
+ * within the item's value (when known); a description is written; and for
+ * "returned damaged" at least one photo is attached (nothing can be
+ * photographed of an item that did not come back).
+ */
+export function objectionClaimReady(input: {
+  reason: ObjectionReason | null;
+  severity: 'partial' | 'total' | 'non-return' | null;
+  claim: number;
+  itemValueCap: number;
+  description: string;
+  evidenceCount: number;
+}): boolean {
+  if (!input.reason || !input.severity) return false;
+  if (input.reason === 'not_returned' && input.severity !== 'non-return') return false;
+  if (input.reason === 'damaged' && input.severity === 'non-return') return false;
+  if (!(input.claim > 0)) return false;
+  if (input.itemValueCap > 0 && input.claim > input.itemValueCap) return false;
+  if (input.description.trim() === '') return false;
+  if (input.reason === 'damaged' && input.evidenceCount < 1) return false;
+  return true;
 }
