@@ -68,7 +68,9 @@ const DELETION_BLOCKED_CODES: Record<string, string> = {
   P0130: 'errors.deletionActiveRental', // active (incl. overdue) contract
   P0131: 'errors.deletionPendingContract', // accepted, awaiting activation
   P0132: 'errors.deletionOpenDamage', // open/escalated damage case
-  P0133: 'errors.deletionFinancialObligation', // unsettled note
+  // unsettled note — and (20260502132100) an amount still held from
+  // the customer's eligibility after a claim ended without agreement
+  P0133: 'errors.deletionFinancialObligation',
 };
 
 /** RPC guard codes that mean "the submitted details are invalid". */
@@ -135,6 +137,9 @@ export function translateError(
     // deadline passed — non-response is documented and the case
     // proceeds to Lend review; there is no late-response path.
     if (code === 'P0212') return t('errors.disputeResponseWindowClosed');
+    // One claim per rental (20260502132100): a second claim is refused,
+    // whatever the state of the first.
+    if (code === 'P0038') return t('errors.oneClaimPerRental');
     // Settlement offer above the original item value (20260502125900).
     // The panels pre-validate with the exact cap; this is the server
     // backstop copy for bypassed/stale submissions.

@@ -788,7 +788,11 @@ export type ContractClosedNotificationKey =
   | 'contract_closed'
   | 'contract_cancelled'
   | 'contract_auto_closed'
-  | 'contract_auto_closed_merchant';
+  | 'contract_auto_closed_merchant'
+  | 'contract_closed_dispute_settled'
+  | 'contract_closed_dispute_settled_merchant'
+  | 'contract_closed_dispute_unresolved'
+  | 'contract_closed_dispute_unresolved_merchant';
 
 /** 20260502131900 — the automatic closure after the merchant's 48 hours
  *  of silence arrives as the same type with the metadata
@@ -799,10 +803,37 @@ export function contractClosedNotificationKey(
   metadata: unknown,
   role: 'customer' | 'merchant' = 'customer',
 ): ContractClosedNotificationKey {
-  const m = metadata && typeof metadata === 'object' ? (metadata as { status?: unknown; via?: unknown }) : {};
+  const m =
+    metadata && typeof metadata === 'object'
+      ? (metadata as { status?: unknown; via?: unknown; reason?: unknown })
+      : {};
   if (m.status === 'cancelled') return 'contract_cancelled';
   if (m.via === 'auto') return role === 'merchant' ? 'contract_auto_closed_merchant' : 'contract_auto_closed';
+  // 20260502132100 — the end of the rental's claim closed it: by
+  // agreement, or without one ("ended in dispute"). Each party's words.
+  if (m.via === 'dispute') {
+    const base =
+      m.reason === 'dispute_settled' ? 'contract_closed_dispute_settled' : 'contract_closed_dispute_unresolved';
+    return role === 'merchant' ? (`${base}_merchant` as ContractClosedNotificationKey) : base;
+  }
   return 'contract_closed';
+}
+
+/** The amounts a 'contract_closed' notification of a claim's end carries
+ *  for the CUSTOMER ({ released_amount, held_amount }); null when the
+ *  metadata has no usable number (the copy then names no amount). */
+export function contractClosedDisputeAmounts(
+  metadata: unknown,
+): { held: number; released: number } | null {
+  const m =
+    metadata && typeof metadata === 'object'
+      ? (metadata as { held_amount?: unknown; released_amount?: unknown })
+      : {};
+  const held = Number(m.held_amount);
+  const released = Number(m.released_amount);
+  if (m.held_amount == null || m.released_amount == null) return null;
+  if (!Number.isFinite(held) || !Number.isFinite(released) || held < 0 || released < 0) return null;
+  return { held, released };
 }
 
 // ---------------------------------------------------------------------
@@ -841,4 +872,12 @@ export function closureAnswerLateKey(err: unknown, contractStatusNow: string | n
   return contractStatusNow === 'ended' || contractStatusNow === 'cancelled'
     ? 'closure.errors.alreadyClosed'
     : 'closure.errors.alreadyResolved';
+}
+
+/** 20260502132100 — a 'contract_closed' notification written by the end
+ *  of a claim names the claim (metadata.case_id): it opens that claim. */
+export function claimIdOfClosedNotification(metadata: unknown): string | null {
+  const m = metadata && typeof metadata === 'object' ? (metadata as { via?: unknown; case_id?: unknown }) : {};
+  if (m.via !== 'dispute' || typeof m.case_id !== 'string') return null;
+  return /^[0-9a-f-]{36}$/i.test(m.case_id) ? m.case_id : null;
 }

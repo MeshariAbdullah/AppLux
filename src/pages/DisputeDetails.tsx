@@ -31,6 +31,7 @@ import { logEvent } from '@/lib/observability/log';
 import { translateError, withSupportId } from '@/lib/errors';
 import { useI18n, useT } from '@/lib/i18n';
 import { customerDeadlineState } from '@/lib/disputeDeadline';
+import { ClaimEndRules, ClaimRentalEndCard, ClaimStepCard, prospectiveHeld } from '@/components/dispute/ClaimStepCard';
 import { caseDescriptionDisplay } from '@/lib/disputeEventLabel';
 import { formatValidUntil } from '@/lib/offerExpiry';
 import { prepareEvidenceImage, PrepareImageError } from '@/lib/image/prepareEvidenceImage';
@@ -40,6 +41,7 @@ import {
   customerAcceptClaim,
   customerObjectToClaim,
   fetchContractById,
+  fetchContractDisputeHold,
   fetchDisputeCase,
   fetchMerchant,
   listContractReceiptPhotos,
@@ -52,6 +54,7 @@ import {
   submitSettlementProposal,
   uploadDamageEvidence,
   useSupabaseAuth,
+  type ContractDisputeHoldRow,
   type DamageCaseRow,
   type DisputeEvidenceItem,
   type DisputeProposalWithResponses,
@@ -86,6 +89,8 @@ type Bundle = {
   proposals: DisputeProposalWithResponses[];
   evidence: DisputeEvidenceItem[];
   receiptUrls: string[];
+  /** 20260502132100 — the amount held after the rental ended in dispute. */
+  hold: ContractDisputeHoldRow | null;
 };
 
 export default function DisputeDetails() {
@@ -124,7 +129,12 @@ export default function DisputeDetails() {
         await Promise.all(photos.map((p) => getReceiptPhotoUrl(p.storage_path)))
       ).filter((u): u is string => Boolean(u));
     }
-    return { kase, contract, merchant, itemName, proposals, evidence, receiptUrls };
+    // 20260502132100 — a rental ended by its claim: the amount still held.
+    const hold =
+      contract && contract.closure_reason === 'dispute_unresolved'
+        ? await fetchContractDisputeHold(contract.id).catch(() => null)
+        : null;
+    return { kase, contract, merchant, itemName, proposals, evidence, receiptUrls, hold };
   }, [configured, id]);
 
   const refetch = useCallback(async () => {
@@ -210,7 +220,7 @@ export default function DisputeDetails() {
     );
   }
 
-  const { kase, contract, merchant, itemName, proposals, evidence, receiptUrls } = bundle;
+  const { kase, contract, merchant, itemName, proposals, evidence, receiptUrls, hold } = bundle;
   // Settlement ceiling = the original item value on this case's
   // contract (server mirrors this rule in the RPCs — P0213). The
   // total_amount fallback matches the pre-120500 legacy convention.
@@ -371,6 +381,13 @@ export default function DisputeDetails() {
             </Card>
           )}
 
+          {/* ---------- 20260502132100: who is awaited, until when, and
+              what silence does (the first response keeps its own box in
+              the panel below) ---------- */}
+          {(kase.dispute_phase === 'direct_settlement' || kase.dispute_phase === 'lend_mediation') && (
+            <ClaimStepCard t={t} locale={locale} kase={kase} proposals={proposals} viewer="customer" />
+          )}
+
           {/* ---------- phase panels ---------- */}
           {kase.dispute_phase === 'awaiting_customer' && (
             <AwaitingPanel
@@ -471,6 +488,24 @@ export default function DisputeDetails() {
                   : undefined
               }
               busy={busy}
+            />
+          )}
+
+          {/* 20260502132100 — the end of the claim settles the rental. */}
+          {kase.dispute_phase === 'resolved' && contract?.closure_via === 'dispute' && (
+            <ClaimRentalEndCard
+              t={t}
+              viewer="customer"
+              closureReason={contract.closure_reason}
+              hold={hold}
+              formatCurrency={formatCurrency}
+            />
+          )}
+          {kase.dispute_phase !== 'resolved' && (
+            <ClaimEndRules
+              t={t}
+              viewer="customer"
+              heldAmountLabel={formatCurrency(prospectiveHeld(kase.claim_amount, contract?.original_item_value))}
             />
           )}
 
@@ -822,7 +857,7 @@ function ProposalCard({
   formatDate: (d: string) => string;
 }) {
   const statusTone: StatusTone =
-    p.status === 'accepted' ? 'success' : p.status === 'rejected' ? 'neutral' : 'warn';
+    p.status === 'accepted' ? 'success' : p.status === 'rejected' || p.status === 'expired' ? 'neutral' : 'warn';
   return (
     <div className="rounded-xl2 bg-canvas-100 hairline p-3.5 space-y-1.5">
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">

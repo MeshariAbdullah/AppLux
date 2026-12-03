@@ -66,8 +66,16 @@ export type Contract = {
    *  the customer's return declaration (20260502131900). */
   closureVia?: ContractClosureVia | null;
 };
-export type ContractClosureReason = 'returned' | 'returned_early' | 'not_handed_over';
-export type ContractClosureVia = 'merchant' | 'mutual' | 'auto' | 'admin';
+export type ContractClosureReason =
+  | 'returned'
+  | 'returned_early'
+  | 'not_handed_over'
+  // 20260502132100 — the rental was ended by its claim: by agreement
+  // ('dispute_settled') or without one ('dispute_unresolved' — "ended
+  // in dispute"). Neither documents a return.
+  | 'dispute_settled'
+  | 'dispute_unresolved';
+export type ContractClosureVia = 'merchant' | 'mutual' | 'auto' | 'admin' | 'dispute';
 
 export type NoteStatus = 'signed' | 'pending' | 'defaulted';
 export type PromissoryNote = {
@@ -79,7 +87,9 @@ export type PromissoryNote = {
   status: NoteStatus;
 };
 
-export type HistoryStatus = 'completed' | 'closed' | 'cancelled';
+// 'disputed' (20260502132100): ended in dispute — the claim ended without
+// agreement. 'closed': ended by the settlement of its claim.
+export type HistoryStatus = 'completed' | 'closed' | 'cancelled' | 'disputed';
 export type HistoryItem = {
   id: string;
   title: string;
@@ -645,6 +655,9 @@ export type MerchantRentalTimelineKey =
   /** Closed automatically: the merchant did not answer the customer's
    *  return declaration within 48 hours (20260502131900). */
   | 'auto-closed'
+  // 20260502132100 — ended by its claim
+  | 'ended-in-dispute'
+  | 'closed-by-settlement'
   /** Contract ended with no documented return (legacy / unspecified). */
   | 'closed'
   /** Contract closed through the mutual non-handover path. */

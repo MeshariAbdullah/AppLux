@@ -31,8 +31,23 @@ const contractTone: Record<ContractStatus, StatusTone> = {
   ended: 'neutral',
   cancelled: 'neutral',
 };
-export function ContractStatusChip({ status }: { status: ContractStatus }) {
+export function ContractStatusChip({
+  status,
+  closureReason,
+}: {
+  status: ContractStatus;
+  /** 20260502132100 — a rental ended by its claim has its own label:
+   *  "Ended in dispute" without agreement, "Closed by settlement" with
+   *  one. Never "returned". */
+  closureReason?: string | null;
+}) {
   const t = useT();
+  if (status === 'ended' && closureReason === 'dispute_unresolved') {
+    return <StatusChip tone="neutral" label={t('status.contract.endedInDispute')} />;
+  }
+  if (status === 'ended' && closureReason === 'dispute_settled') {
+    return <StatusChip tone="neutral" label={t('status.contract.closedBySettlement')} />;
+  }
   return <StatusChip tone={contractTone[status]} label={t(`status.contract.${status}`)} />;
 }
 
@@ -50,6 +65,7 @@ const historyTone: Record<HistoryStatus, StatusTone> = {
   completed: 'success',
   closed: 'neutral',
   cancelled: 'danger',
+  disputed: 'neutral',
 };
 export function HistoryStatusChip({ status }: { status: HistoryStatus }) {
   const t = useT();

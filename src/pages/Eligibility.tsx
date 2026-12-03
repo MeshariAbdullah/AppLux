@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Header, Screen } from '@/components/layout';
 import { Button, CardSkeleton, EmptyState } from '@/components/ui';
 import { ShieldIcon } from '@/components/icons';
@@ -7,10 +7,13 @@ import { useI18n, useT } from '@/lib/i18n';
 import { useStore } from '@/lib/store';
 import {
   adaptEligibility,
+  fetchContractById,
   fetchMyEligibilityBreakdown,
+  listMyDisputeHolds,
   useSupabaseAuth,
   type EligibilityBreakdown,
 } from '@/lib/supabase';
+import { heldTotal, unreleasedHolds } from '@/lib/disputeDeadline';
 
 // =====================================================================
 // Eligibility — LIGHTWEIGHT summary page (replaces the "coming soon"
@@ -50,7 +53,37 @@ export default function Eligibility() {
     configured,
     eligibility: dbEligibility,
     eligibilityLoading,
+    session,
   } = useSupabaseAuth();
+  const uid = session?.user?.id ?? null;
+
+  // 20260502132100 — amounts held after a rental ended in dispute. They
+  // are PART of the used amount (never subtracted again): one line of
+  // their own, with the rentals they come from.
+  const [holds, setHolds] = useState<{ contractId: string; number: string | null; held: number }[]>([]);
+  useEffect(() => {
+    if (!configured || !uid) return;
+    let cancelled = false;
+    listMyDisputeHolds(uid)
+      .then(async (rows) => {
+        const open = unreleasedHolds(rows);
+        const withNumbers = await Promise.all(
+          open.map(async (r) => ({
+            contractId: r.contract_id,
+            number: (await fetchContractById(r.contract_id).catch(() => null))?.contract_number ?? null,
+            held: Number(r.held_amount),
+          })),
+        );
+        if (!cancelled) setHolds(withNumbers);
+      })
+      .catch(() => {
+        if (!cancelled) setHolds([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [configured, uid]);
+  const heldInDispute = heldTotal(holds.map((h) => ({ contract_id: h.contractId, held_amount: h.held })));
 
   // Reservation breakdown (20260502123600): authoritative server-side
   // limit/used/reserved/available. Falls back to the plain eligibility
@@ -188,6 +221,36 @@ export default function Eligibility() {
                 highlight
               />
             </div>
+
+            {heldInDispute > 0 && (
+              <div
+                className="rounded-xl2 bg-white hairline px-3.5 py-3 space-y-1.5"
+                data-testid="eligibility-dispute-hold"
+              >
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="text-[12.5px] font-semibold text-ink-900">
+                    {t('eligibility.disputeHold.title')}
+                  </span>
+                  <span className="text-[13px] font-semibold text-ink-900 num" dir="ltr" data-testid="eligibility-dispute-hold-amount">
+                    {fmtCurrency(heldInDispute)}
+                  </span>
+                </div>
+                <p className="text-[11.5px] text-ink-500 leading-relaxed">{t('eligibility.disputeHold.hint')}</p>
+                <div className="flex flex-wrap gap-x-3 gap-y-1">
+                  {holds.map((h) => (
+                    <Link
+                      key={h.contractId}
+                      to={`/track/contract/${h.contractId}`}
+                      className="text-[12px] font-semibold text-lavender-700"
+                    >
+                      {t('eligibility.disputeHold.contract', { number: h.number ?? '—' })}
+                      {' · '}
+                      <span className="num" dir="ltr">{fmtCurrency(h.held)}</span>
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            )}
           </>
         )}
       </Screen>

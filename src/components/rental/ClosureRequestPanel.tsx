@@ -55,6 +55,10 @@ type Props = {
    *  the page leads to the claim form in objection mode. Without it the
    *  objection button of a return declaration is not shown. */
   onObjectWithClaim?: () => void;
+  /** 20260502132100 — the rental already had its one claim (any state):
+   *  no objection by a new claim is possible, and the merchant is told
+   *  so; the declaration can still be confirmed. */
+  claimUsed?: boolean;
 };
 
 // 20260502131900 — "your answer came too late" is told once, and it
@@ -90,6 +94,7 @@ export function ClosureRequestPanel({
   caseUnresolved = false,
   caseHref = null,
   onObjectWithClaim,
+  claimUsed = false,
 }: Props) {
   const { t, formatDate } = useI18n();
   const navigate = useNavigate();
@@ -465,6 +470,12 @@ export function ClosureRequestPanel({
 
           {request.status === 'open' && isRequester && (
             <p className="text-[12.5px] text-ink-500">{t('closure.waitingCounterparty')}</p>
+          )}
+
+          {canAnswer && isReturnDeclaration && role === 'merchant' && claimUsed && !caseUnresolved && (
+            <p className="text-[12.5px] text-ink-500 leading-relaxed" data-testid="closure-claim-used">
+              {t('closure.claimUsed')}
+            </p>
           )}
 
           {canAnswer && (canConfirm || canObject) && (

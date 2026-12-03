@@ -503,9 +503,20 @@ function cancelledJourney(
  * (demo seeds) keeps the default. (D-1 UI consistency, Package 2.)
  */
 export function closureDescriptionKeyFor(
-  reason: 'returned' | 'returned_early' | 'not_handed_over' | null | undefined,
-  via?: 'merchant' | 'mutual' | 'auto' | 'admin' | null,
+  reason:
+    | 'returned'
+    | 'returned_early'
+    | 'not_handed_over'
+    | 'dispute_settled'
+    | 'dispute_unresolved'
+    | null
+    | undefined,
+  via?: 'merchant' | 'mutual' | 'auto' | 'admin' | 'dispute' | null,
 ): string | null {
+  // 20260502132100 — ended by its claim: by agreement, or without one
+  // ("ended in dispute"). Never the "piece returned" copy.
+  if (reason === 'dispute_unresolved') return 'journey.simpleDescriptions.closureDisputeUnresolved';
+  if (reason === 'dispute_settled') return 'journey.simpleDescriptions.closureDisputeSettled';
   // 20260502131900 — closed automatically after the merchant's 48 hours
   // of silence on the return declaration: said as such.
   if (via === 'auto') return 'journey.simpleDescriptions.closureAuto';

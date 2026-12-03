@@ -105,8 +105,14 @@ export function overdueBucketTone(b: AdminOverdueBucket): StatusTone {
  */
 export function rentalStatusLabelKey(rental: {
   status: string;
-  closureReason?: 'returned' | 'returned_early' | 'not_handed_over' | null;
-  closureVia?: 'merchant' | 'mutual' | 'auto' | 'admin' | null;
+  closureReason?:
+    | 'returned'
+    | 'returned_early'
+    | 'not_handed_over'
+    | 'dispute_settled'
+    | 'dispute_unresolved'
+    | null;
+  closureVia?: 'merchant' | 'mutual' | 'auto' | 'admin' | 'dispute' | null;
 }): string {
   // A cancelled contract has exactly one label, whatever closure reason
   // the row carries. It must never fall through to "returned"/"closed".
@@ -120,6 +126,14 @@ export function rentalStatusLabelKey(rental: {
   // the merchant confirmed no receipt, so the chip does not say "returned".
   if (rental.closureVia === 'auto') {
     return 'merchant.rentals.status.auto-closed';
+  }
+  // 20260502132100 — ended by its claim. Without agreement: "ended in
+  // dispute"; by agreement: closed. Neither documents a return.
+  if (rental.closureReason === 'dispute_unresolved') {
+    return 'merchant.rentals.status.ended-in-dispute';
+  }
+  if (rental.closureReason === 'dispute_settled') {
+    return 'merchant.rentals.status.closed-by-settlement';
   }
   if (rental.closureReason === 'returned' || rental.closureReason === 'returned_early') {
     return 'merchant.rentals.status.returned';

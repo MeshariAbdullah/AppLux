@@ -20,6 +20,7 @@ export type {
   ContractStatusDB,
   DamageCaseInsert,
   ContractReceiptPhotoRow,
+  ContractDisputeHoldRow,
   DamageCaseRow,
   DamageEvidenceInsert,
   DamageEvidenceRow,
@@ -216,6 +217,9 @@ export {
   respondToLendProposal,
   lendSubmitMediationProposal,
   adminDismissDisputeCase,
+  contractHasAnyClaim,
+  fetchContractDisputeHold,
+  listMyDisputeHolds,
 } from './queries/disputes';
 export type {
   DisputeEvidenceItem,

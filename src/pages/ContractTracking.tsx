@@ -36,6 +36,7 @@ import {
   adaptNote,
   fetchContractById,
   fetchContractDamageCase,
+  fetchContractDisputeHold,
   fetchInvoiceById,
   fetchBranchById,
   fetchMerchant,
@@ -43,7 +44,7 @@ import {
   listInvoiceItems,
   useSupabaseAuth,
 } from '@/lib/supabase';
-import type { DamageCaseRow } from '@/lib/supabase';
+import type { ContractDisputeHoldRow, DamageCaseRow } from '@/lib/supabase';
 import type {
   MerchantRow,
   RentalContractRow,
@@ -111,6 +112,9 @@ export default function ContractTracking() {
   // case, if any — drives the neutral dispute banner. Canonical state
   // only (dispute_phase / dispute_outcome); legacy stage is not read.
   const [disputeCase, setDisputeCase] = useState<DamageCaseRow | null>(null);
+  // 20260502132100 — the amount still held after the rental ended in
+  // dispute (null: none, or not readable).
+  const [disputeHold, setDisputeHold] = useState<ContractDisputeHoldRow | null>(null);
   // Party identity snapshots (20260502123500) — kept raw so the record
   // card shows the values FROZEN at acceptance, not mutable live data.
   // NULL on legacy contracts → the card falls back to live names.
@@ -154,6 +158,7 @@ export default function ContractTracking() {
     setContractTemplate(null);
     setResumeToken(null);
     setDisputeCase(null);
+    setDisputeHold(null);
     setPdfBits(null);
     setExportError(null);
     setResolving(true);
@@ -165,13 +170,17 @@ export default function ContractTracking() {
         setResolving(false);
         return;
       }
-      const [merchant, caseRow] = await Promise.all([
+      const [merchant, caseRow, holdRow] = await Promise.all([
         fetchMerchant(row.merchant_id).catch(() => null),
         // LIVE — never cached: decides whether the dispute banner shows.
         fetchContractDamageCase(row.id).catch(() => null),
+        row.closure_reason === 'dispute_unresolved'
+          ? fetchContractDisputeHold(row.id).catch(() => null)
+          : Promise.resolve(null),
       ]);
       if (cancelled) return;
       setDisputeCase(caseRow);
+      setDisputeHold(holdRow);
       // Data-consistency fix: locale-aware resolution (same helper as
       // every other surface) — the Arabic UI previously showed the
       // ENGLISH display name here while Home showed the Arabic one.
@@ -525,7 +534,7 @@ export default function ContractTracking() {
               is unavailable, which used to blow it up to 22px). */}
           <div className="relative overflow-hidden rounded-[14px] bg-white ring-1 ring-beige-200 p-5 sm:p-6">
             <div className="flex flex-wrap items-center gap-2">
-              <ContractStatusChip status={contract.status} />
+              <ContractStatusChip status={contract.status} closureReason={contract.closureReason} />
               <span className="inline-flex items-center gap-1.5 rounded-full bg-canvas-100 ring-1 ring-canvas-200 px-2.5 py-1 text-[11px] font-semibold text-ink-600 num">
                 <BadgeCheckIcon size={11} className="text-ink-400" />
                 {t('track.contract.endsChip', { date: formatDate(contract.endDate) })}
@@ -591,7 +600,50 @@ export default function ContractTracking() {
           {/* Phase-1 dispute: a case linked to this contract — always a
               NEUTRAL banner (active or terminal), never returned/closed
               wording, deep-linking the exact case UUID. */}
-          {disputeCase && (
+          {/* 20260502132100 — the rental was closed by the end of its
+              claim: by agreement, or "ended in dispute" with the amount
+              that stays held from the customer's eligibility. */}
+          {contract.status === 'ended' &&
+            (contract.closureReason === 'dispute_settled' || contract.closureReason === 'dispute_unresolved') && (
+            <div
+              className="rounded-xl2 bg-canvas-100 ring-1 ring-canvas-200 p-4 space-y-2"
+              data-testid="contract-claim-end"
+              data-end={contract.closureReason === 'dispute_settled' ? 'settled' : 'unresolved'}
+            >
+              <div className="text-[13px] font-semibold text-ink-900 leading-tight" data-testid="contract-claim-end-title">
+                {t(
+                  contract.closureReason === 'dispute_settled'
+                    ? 'track.contract.claimEnd.settled.title'
+                    : 'track.contract.claimEnd.unresolved.title',
+                )}
+              </div>
+              <p className="text-[12px] text-ink-600 leading-relaxed" data-testid="contract-claim-end-body">
+                {contract.closureReason === 'dispute_settled'
+                  ? t('track.contract.claimEnd.settled.body', { caseNumber: disputeCase?.case_number ?? '' })
+                  : disputeHold && Number(disputeHold.held_amount) > 0
+                    ? t('track.contract.claimEnd.unresolved.body', {
+                        caseNumber: disputeCase?.case_number ?? '',
+                        held: formatCurrency(Number(disputeHold.held_amount)),
+                        released: formatCurrency(Number(disputeHold.released_amount)),
+                      })
+                    : disputeHold
+                      ? t('track.contract.claimEnd.unresolved.bodyNoHold', { caseNumber: disputeCase?.case_number ?? '' })
+                      : t('track.contract.claimEnd.unresolved.bodyUnknown', { caseNumber: disputeCase?.case_number ?? '' })}
+              </p>
+              {disputeCase && (
+                <Button
+                  variant="secondary"
+                  size="md"
+                  block
+                  data-testid="contract-claim-end-open"
+                  onClick={() => navigate(`/disputes/${disputeCase.id}`)}
+                >
+                  {t('track.contract.claimEnd.openCase')}
+                </Button>
+              )}
+            </div>
+          )}
+          {disputeCase && contract.closureVia !== 'dispute' && (
             <div className="rounded-xl2 bg-lavender-50 ring-1 ring-lavender-200 p-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="text-[13px] font-semibold text-lavender-800 leading-tight">
@@ -698,7 +750,7 @@ export default function ContractTracking() {
                   )
                 }
               />
-              <Field label={t('track.contract.statusLabel')} value={<ContractStatusChip status={contract.status} />} />
+              <Field label={t('track.contract.statusLabel')} value={<ContractStatusChip status={contract.status} closureReason={contract.closureReason} />} />
               {/* Party identity — SNAPSHOT-first (frozen at acceptance,
                   20260502123500); live fallbacks cover legacy rows. */}
               <Field

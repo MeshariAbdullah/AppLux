@@ -45,6 +45,7 @@ import {
   createDamageCase,
   fetchContractById,
   fetchContractDamageCase,
+  contractHasAnyClaim,
   fetchMerchant,
   fetchProfile,
   uploadDamageEvidence,
@@ -161,6 +162,9 @@ export default function MerchantDamageNew() {
   // "Check again" after a failed read: the page's own data is read again
   // as well, not only the status.
   const [reloadKey, setReloadKey] = useState(0);
+  // 20260502132100 — one claim per rental: the rental already has one
+  // (settled, unresolved or dismissed) → no second claim is offered.
+  const [claimUsed, setClaimUsed] = useState(false);
 
   useEffect(() => {
     if (!supabaseAuth.configured || !id || demoRental) {
@@ -192,6 +196,10 @@ export default function MerchantDamageNew() {
         navigate(`/merchant/damages/${existing.id}`, { replace: true });
         return;
       }
+      // Any earlier claim (dismissed included): the form is not offered.
+      const anyClaim = await contractHasAnyClaim(contract.id).catch(() => null);
+      if (cancelled) return;
+      setClaimUsed(anyClaim === true);
       const [m, c] = await Promise.all([
         cachedFetch(
           cacheKeys.merchantEntity(contract.merchant_id),
@@ -330,6 +338,29 @@ export default function MerchantDamageNew() {
   // closureStatus='closed'/'damaged' all redirect out.
   if (isRentalFinalized(rental)) {
     return <Navigate to={`/merchant/rentals/${rental.id}`} replace />;
+  }
+
+  if (claimUsed) {
+    return (
+      <>
+        <Header title={t('merchant.damage.new.oneClaim.title')} showBack />
+        <Screen className="bg-canvas">
+          <div data-testid="damage-one-claim">
+            <EmptyState
+              tone="warn"
+              icon={<AlertIcon size={22} />}
+              title={t('merchant.damage.new.oneClaim.title')}
+              description={t('merchant.damage.new.oneClaim.body')}
+              action={
+                <Button size="sm" onClick={() => navigate(`/merchant/rentals/${rental.id}`, { replace: true })}>
+                  {t('merchant.damage.new.oneClaim.back')}
+                </Button>
+              }
+            />
+          </div>
+        </Screen>
+      </>
+    );
   }
 
   const onSelectSeverity = (key: MerchantDamageSeverity) => {
@@ -572,6 +603,8 @@ export default function MerchantDamageNew() {
         setSubmitError(
           ruleKey && typeof ruleCode === 'string' && ['P0035', 'P0036', 'P0037'].includes(ruleCode)
             ? t(ruleKey)
+            : ruleCode === 'P0038'
+              ? t('errors.oneClaimPerRental')
             : withSupportId(
                 translateError(err, t, 'merchant.damage.new.errors.createFailed'),
                 eventId,

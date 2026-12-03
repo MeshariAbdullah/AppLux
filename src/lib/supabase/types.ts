@@ -299,8 +299,16 @@ export type RentalInvoiceItemUpdate = Partial<RentalInvoiceItemRow>;
 
 export type RentalContractRow = {
   // Package 1 (20260502130600)
-  closure_reason?: 'returned' | 'returned_early' | 'not_handed_over' | null;
-  closure_via?: 'merchant' | 'mutual' | 'auto' | 'admin' | null;
+  // 20260502132100 — a rental ended by its claim: via 'dispute', with
+  // 'dispute_settled' (agreement) or 'dispute_unresolved' (no agreement).
+  closure_reason?:
+    | 'returned'
+    | 'returned_early'
+    | 'not_handed_over'
+    | 'dispute_settled'
+    | 'dispute_unresolved'
+    | null;
+  closure_via?: 'merchant' | 'mutual' | 'auto' | 'admin' | 'dispute' | null;
   closure_note?: string | null;
   closed_by?: string | null;
   id: string;
@@ -368,7 +376,10 @@ export type NotificationType =
   | 'dispute_moved_to_lend'
   | 'dispute_lend_proposal'
   | 'dispute_resolved'
-  | 'dispute_unresolved';
+  | 'dispute_unresolved'
+  // 20260502132100 — one reminder 24 hours before a claim step's deadline;
+  // metadata { step, deadline }.
+  | 'dispute_deadline_reminder';
 export type NotificationRow = {
   id: string;
   user_id: string;
@@ -463,7 +474,8 @@ export type DisputeProposalRow = {
   proposed_by_user_id: string | null;
   amount: number;
   note: string | null;
-  status: 'pending' | 'accepted' | 'rejected';
+  /** 'expired' (20260502132100): its 48 hours ended without an answer. */
+  status: 'pending' | 'accepted' | 'rejected' | 'expired';
   created_at: string;
   resolved_at: string | null;
 };
@@ -508,8 +520,30 @@ export type DamageCaseRow = {
   /** When customer non-response was DOCUMENTED and the case moved to
    *  Lend review. Documentation only — never claim acceptance. */
   customer_no_response_recorded_at: string | null;
+  /** 20260502132100 — the deadline of the step now waiting for a party:
+   *  in direct settlement (the answer to a pending proposal, or the next
+   *  proposal), and for the answers to Lend's proposal. NULL while Lend
+   *  prepares its proposal, after the end, and on rows read before the
+   *  migration. The customer's first response keeps its own column. */
+  step_deadline_at?: string | null;
+  deadline_reminder_sent_at?: string | null;
   created_at: string;
   updated_at: string;
+};
+/** 20260502132100 — the amount that stays held from the customer's
+ *  eligibility after a claim ended without agreement. One row per
+ *  rental; read-only for the customer, the merchant's owner and
+ *  administrators. `released_at` NULL = still held. */
+export type ContractDisputeHoldRow = {
+  contract_id: string;
+  case_id: string;
+  customer_user_id: string;
+  item_value: number;
+  claim_amount: number;
+  held_amount: number;
+  released_amount: number;
+  created_at: string;
+  released_at: string | null;
 };
 export type DamageCaseInsert = Partial<DamageCaseRow> & {
   case_number: string;
@@ -788,6 +822,12 @@ export type Database = {
         Row: DamageCaseRow;
         Insert: DamageCaseInsert;
         Update: DamageCaseUpdate;
+        Relationships: [];
+      };
+      contract_dispute_holds: {
+        Row: ContractDisputeHoldRow;
+        Insert: never;
+        Update: never;
         Relationships: [];
       };
       damage_evidence: {

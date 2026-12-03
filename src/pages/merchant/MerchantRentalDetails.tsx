@@ -38,6 +38,7 @@ import {
   listInvoiceItems,
   fetchContractById,
   fetchContractDamageCase,
+  contractHasAnyClaim,
   fetchMerchant,
   fetchNoteByContractId,
   fetchProfile,
@@ -163,6 +164,9 @@ export default function MerchantRentalDetails() {
   // Raw dispute case row (Phase-1 lifecycle) — drives the dispute
   // banner + ended-via-dispute rendering. Canonical fields only.
   const [disputeCase, setDisputeCase] = useState<DamageCaseRow | null>(null);
+  // 20260502132100 — a rental has ONE claim, whatever its state
+  // (dismissed included). True: no second claim is offered.
+  const [claimUsed, setClaimUsed] = useState(false);
   // Initialise `resolving` lazily based on whether the effect below
   // is actually going to run a fetch. Critical fix: the previous
   // `useState(false)` caused the first render to satisfy the
@@ -207,7 +211,7 @@ export default function MerchantRentalDetails() {
         // a back action once `resolving` flips to false in finally.
         return;
       }
-      const [merchant, customer, note, damageCase] = await Promise.all([
+      const [merchant, customer, note, damageCase, anyClaim] = await Promise.all([
         cachedFetch(
           cacheKeys.merchantEntity(contract.merchant_id),
           CACHE_TTL.merchantEntity,
@@ -226,9 +230,14 @@ export default function MerchantRentalDetails() {
         // it decides whether the Close/Report actions render at all,
         // so it must reflect the DB at the moment the page opens.
         fetchContractDamageCase(contract.id).catch(() => null),
+        // One claim per rental (20260502132100): any claim, dismissed
+        // included. Unknown (read failed) → offered as before; the
+        // database refuses a second claim (P0038).
+        contractHasAnyClaim(contract.id).catch(() => null),
       ]);
       if (cancelled) return;
       setDisputeCase(damageCase);
+      setClaimUsed(anyClaim === true);
       setLiveContractStatus(contract.status);
       const customerName = customer?.full_name ?? '—';
       // Data-consistency fix: the headline is the REAL invoice item
@@ -348,6 +357,18 @@ export default function MerchantRentalDetails() {
   // confirmed no receipt: the banner says what happened and when, in a
   // neutral tone, and never "item received".
   const autoClosed = closureState === 'closed' && !cancelled && rental.closureVia === 'auto';
+  // 20260502132100 — ended by its claim: by agreement, or without one
+  // ("ended in dispute"). Never the "item received" wording.
+  const endedByClaim: 'settled' | 'unresolved' | null =
+    closureState === 'closed' && !cancelled
+      ? rental.closureReason === 'dispute_unresolved'
+        ? 'unresolved'
+        : rental.closureReason === 'dispute_settled'
+          ? 'settled'
+          : null
+      : null;
+  // An active rental that already had its one claim: no second one.
+  const secondClaimBlocked = claimUsed && closureState === 'active';
   const rentalDays = (() => {
     const s = new Date(rental.startDate).getTime();
     const e = new Date(rental.endDate).getTime();
@@ -504,7 +525,51 @@ export default function MerchantRentalDetails() {
               </div>
             </div>
           )}
-          {!cancelled && !autoClosed && closureState !== 'active' && (
+          {endedByClaim && (
+            <div
+              className="rounded-xl2 p-3.5 ring-1 flex items-start gap-3 bg-canvas-100 ring-canvas-200"
+              data-testid="rental-claim-end-banner"
+              data-end={endedByClaim}
+            >
+              <span className="h-10 w-10 shrink-0 rounded-xl grid place-items-center ring-1 bg-white text-ink-600 ring-canvas-200">
+                {endedByClaim === 'settled' ? <CheckIcon size={18} /> : <AlertIcon size={18} />}
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="text-[13.5px] font-semibold text-ink-900">
+                  {t(
+                    endedByClaim === 'settled'
+                      ? 'merchant.rental.outcome.closedBySettlementTitle'
+                      : 'merchant.rental.outcome.endedInDisputeTitle',
+                  )}
+                </div>
+                <div className="mt-0.5 text-[12px] leading-relaxed text-ink-600">
+                  {t(
+                    endedByClaim === 'settled'
+                      ? 'merchant.rental.outcome.closedBySettlementHint'
+                      : 'merchant.rental.outcome.endedInDisputeHint',
+                  )}
+                </div>
+                {disputeCase && (
+                  <Link
+                    to={`/merchant/damages/${disputeCase.id}`}
+                    className="mt-1.5 inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-ink-700 hover:underline"
+                    data-testid="rental-claim-end-open"
+                  >
+                    {t('merchant.rental.outcome.openClaim')}
+                    {displayRef(disputeCase.case_number) && (
+                      <>
+                        {' · '}
+                        <span className="num" dir="ltr">
+                          {displayRef(disputeCase.case_number)}
+                        </span>
+                      </>
+                    )}
+                  </Link>
+                )}
+              </div>
+            </div>
+          )}
+          {!cancelled && !autoClosed && !endedByClaim && closureState !== 'active' && (
             <div
               className={cn(
                 'rounded-xl2 p-3.5 ring-1 flex items-start gap-3',
@@ -788,6 +853,14 @@ export default function MerchantRentalDetails() {
                   {t('merchant.rental.actions.close')}
                 </button>
                 )}
+                {secondClaimBlocked ? (
+                  <p
+                    className="text-[12.5px] text-ink-500 leading-relaxed"
+                    data-testid="merchant-one-claim-hint"
+                  >
+                    {t('merchant.rental.actions.oneClaimHint')}
+                  </p>
+                ) : (
                 <button
                   type="button"
                   data-testid="merchant-action-damage"
@@ -799,6 +872,7 @@ export default function MerchantRentalDetails() {
                   <AlertIcon size={15} />
                   {t('merchant.rental.actions.reportDamage')}
                 </button>
+                )}
               </>
             )}
             {closureState === 'closed' && endedViaDispute && rental.damageCaseId && (
@@ -813,7 +887,7 @@ export default function MerchantRentalDetails() {
                 {t('merchant.disputes.rental.openCase')}
               </Button>
             )}
-            {closureState === 'closed' && !endedViaDispute && (
+            {closureState === 'closed' && !endedViaDispute && !endedByClaim && (
               <div className="rounded-xl3 bg-canvas-100 ring-1 ring-canvas-200 p-4 flex items-start gap-3">
                 <span className="h-10 w-10 shrink-0 rounded-2xl bg-white text-ink-700 grid place-items-center hairline">
                   <CheckIcon size={18} />
@@ -877,7 +951,10 @@ export default function MerchantRentalDetails() {
               caseHref={disputeCase ? `/merchant/damages/${disputeCase.id}` : null}
               // 20260502132000 — the objection to a return declaration is a
               // claim: the claim form in objection mode.
-              onObjectWithClaim={() => navigate(objectionClaimPath(liveRental.id))}
+              // 20260502132100 — one claim per rental: after it, no
+              // objection by a new claim (the panel says so).
+              onObjectWithClaim={claimUsed ? undefined : () => navigate(objectionClaimPath(liveRental.id))}
+              claimUsed={claimUsed}
             />
           )}
         </div>
@@ -1111,6 +1188,10 @@ function eventVisual(key: MerchantRentalTimelineKey): {
       return { icon: <CheckIcon size={14} />, tone: 'bg-canvas-200 text-ink-600' };
     case 'auto-closed':
       return { icon: <ClockIcon size={14} />, tone: 'bg-canvas-100 text-ink-600' };
+    case 'ended-in-dispute':
+      return { icon: <AlertIcon size={14} />, tone: 'bg-canvas-100 text-ink-600' };
+    case 'closed-by-settlement':
+      return { icon: <CheckIcon size={14} />, tone: 'bg-canvas-100 text-ink-600' };
     case 'closed':
       return { icon: <CheckIcon size={14} />, tone: 'bg-canvas-100 text-ink-500' };
     case 'not-handed-over':

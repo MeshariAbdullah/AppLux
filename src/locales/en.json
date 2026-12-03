@@ -130,7 +130,8 @@
     "settlementOverCap": "The settlement offer cannot exceed the original item value.",
     "activationDeadlinePassed": "The activation deadline of this contract has passed. It can no longer be activated, and its receipt photos can no longer be added or changed.",
     "activationExceedsEligibility": "The contract cannot be activated because its amount exceeds the available rental balance.",
-    "activationBlocked": "This contract can no longer be activated: the merchant has recorded that the item is back, or an administrative decision on it is open."
+    "activationBlocked": "This contract can no longer be activated: the merchant has recorded that the item is back, or an administrative decision on it is open.",
+    "oneClaimPerRental": "A rental has one claim only, and this rental already has one. A second claim cannot be opened."
   },
   "suspension": {
     "banner": {
@@ -597,7 +598,9 @@
       "active": "Active",
       "pending": "Pending",
       "ended": "Ended",
-      "cancelled": "Cancelled"
+      "cancelled": "Cancelled",
+      "endedInDispute": "Ended in dispute",
+      "closedBySettlement": "Closed by settlement"
     },
     "note": {
       "signed": "Signed",
@@ -607,7 +610,8 @@
     "history": {
       "completed": "Completed",
       "closed": "Closed",
-      "cancelled": "Cancelled"
+      "cancelled": "Cancelled",
+      "disputed": "Ended in dispute"
     }
   },
   "stores": {
@@ -692,7 +696,12 @@
       "premium": "Premium",
       "elite": "Elite"
     },
-    "unavailable": "Couldn't load the available balance and reserved amounts from the server. Try refreshing later."
+    "unavailable": "Couldn't load the available balance and reserved amounts from the server. Try refreshing later.",
+    "disputeHold": {
+      "title": "Held because of a dispute",
+      "hint": "Part of the used amount: the amount of a claim that ended without agreement stays held from your eligibility.",
+      "contract": "Contract {number}"
+    }
   },
   "contracts": {
     "title": "My rentals",
@@ -853,6 +862,59 @@
     "contract_cancelled": {
       "title": "Contract cancelled",
       "body": "The contract was cancelled by an administrative decision without ever being activated. Open the contract to read the recorded reason."
+    },
+    "dispute_deadline_reminder": {
+      "title": "Reminder: a claim deadline",
+      "body": "Less than 24 hours remain before a step of a claim on your rental reaches its deadline. Open the claim to see what is needed and what happens if there is no response."
+    },
+    "dispute_deadline_reminder_customer_response": {
+      "title": "Reminder: respond to the claim",
+      "body": "Less than 24 hours remain to accept or object to the claim. If you do not respond in time, the non-response is documented and the claim moves to Lend mediation."
+    },
+    "dispute_deadline_reminder_direct_response": {
+      "title": "Reminder: a settlement offer awaits your answer",
+      "body": "Less than 24 hours remain to answer the settlement offer. If you do not answer in time, the offer lapses and the claim moves to Lend mediation."
+    },
+    "dispute_deadline_reminder_direct_response_merchant": {
+      "title": "Reminder: a settlement offer awaits your answer",
+      "body": "Less than 24 hours remain to answer the customer's offer. If you do not answer in time, the offer lapses and the claim moves to Lend mediation."
+    },
+    "dispute_deadline_reminder_direct_proposal": {
+      "title": "Reminder: no settlement offer yet",
+      "body": "Less than 24 hours remain to make a direct settlement offer. If no offer is made in time, the claim moves to Lend mediation."
+    },
+    "dispute_deadline_reminder_direct_proposal_merchant": {
+      "title": "Reminder: no settlement offer yet",
+      "body": "Less than 24 hours remain to make a direct settlement offer. If no offer is made in time, the claim moves to Lend mediation."
+    },
+    "dispute_deadline_reminder_lend_proposal": {
+      "title": "Reminder: Lend's proposal awaits your answer",
+      "body": "Less than 24 hours remain to answer Lend's proposal. Silence counts as a rejection: if you do not answer, the claim ends without agreement, the neutral dispute file is issued, and the rental is closed as \"Ended in dispute\"; the claim amount stays held from your eligibility."
+    },
+    "dispute_deadline_reminder_lend_proposal_merchant": {
+      "title": "Reminder: Lend's proposal awaits your answer",
+      "body": "Less than 24 hours remain to answer Lend's proposal. Silence counts as a rejection: if you do not answer, the claim ends without agreement, the neutral dispute file is issued, and the rental is closed as \"Ended in dispute\"; the claim amount stays held from the customer's eligibility."
+    },
+    "dispute_moved_to_lend_no_response": {
+      "title": "The claim moved to Lend mediation",
+      "body": "A direct settlement step reached its deadline without an answer, so the claim moved to Lend mediation. Lend prepares a settlement proposal; each party then has 48 hours to answer."
+    },
+    "contract_closed_dispute_settled": {
+      "title": "Rental closed by the settlement of the claim",
+      "body": "The claim ended by agreement, so the rental was closed and your eligibility was released in full."
+    },
+    "contract_closed_dispute_settled_merchant": {
+      "title": "Rental closed by the settlement of the claim",
+      "body": "The claim ended by agreement, so the rental was closed and the customer's eligibility was released in full."
+    },
+    "contract_closed_dispute_unresolved": {
+      "title": "The rental ended in dispute",
+      "body": "The claim ended without agreement and the neutral dispute file was issued, so the rental was closed as \"Ended in dispute\". {held} stays held from your eligibility, and {released} was released.",
+      "bodyPlain": "The claim ended without agreement and the neutral dispute file was issued, so the rental was closed as \"Ended in dispute\"; the claim amount stays held from your eligibility and the rest was released."
+    },
+    "contract_closed_dispute_unresolved_merchant": {
+      "title": "The rental ended in dispute",
+      "body": "The claim ended without agreement and the neutral dispute file was issued, so the rental was closed as \"Ended in dispute\", and the claim amount stays held from the customer's eligibility. The file is available on the claim page."
     }
   },
   "profile": {
@@ -1120,7 +1182,9 @@
       "closure": "The piece is returned to the merchant and the contract is closed.",
       "closureAuto": "The rental was closed automatically: the merchant did not respond within 48 hours of your return declaration.",
       "closureNotHandedOver": "The contract was closed without handing over the piece — the rental never started.",
-      "closureUnspecified": "The contract was closed. A return of the piece is only recorded here when it was documented."
+      "closureUnspecified": "The contract was closed. A return of the piece is only recorded here when it was documented.",
+      "closureDisputeSettled": "The rental was closed by the settlement of the claim.",
+      "closureDisputeUnresolved": "Ended in dispute: the claim ended without agreement and the neutral dispute file was issued."
     },
     "descriptions": {
       "request": "The merchant issued the offer and contract and sent them to you in-app.",
@@ -1371,6 +1435,19 @@
       "cancelledNotice": {
         "title": "This contract was cancelled",
         "body": "The contract was cancelled without being activated. If a reason was recorded, it appears in the closure section below."
+      },
+      "claimEnd": {
+        "settled": {
+          "title": "Rental closed by the settlement of the claim",
+          "body": "Claim {caseNumber} ended by agreement, so the rental was closed and your eligibility was released in full."
+        },
+        "unresolved": {
+          "title": "Ended in dispute",
+          "body": "Claim {caseNumber} ended without agreement and the neutral dispute file was issued. The rental is closed; {held} stays held from your eligibility, and {released} was released.",
+          "bodyNoHold": "Claim {caseNumber} ended without agreement and the neutral dispute file was issued; the rental is closed.",
+          "bodyUnknown": "Claim {caseNumber} ended without agreement and the neutral dispute file was issued. The rental is closed; the claim amount stays held from your eligibility."
+        },
+        "openCase": "Open the claim"
       }
     },
     "note": {
@@ -1901,7 +1978,9 @@
         "auto-closed": "Closed automatically",
         "closed": "Closed",
         "not-handed-over": "Closed — not handed over",
-        "cancelled": "Cancelled"
+        "cancelled": "Cancelled",
+        "ended-in-dispute": "Ended in dispute",
+        "closed-by-settlement": "Closed by settlement"
       },
       "filterReview": "Customer review",
       "reviewStart": "Starts {date}"
@@ -1983,7 +2062,9 @@
         "auto-closed": "Closed automatically — no response",
         "closed": "Contract closed",
         "not-handed-over": "Contract closed — item never handed over",
-        "cancelled": "Contract cancelled — never activated"
+        "cancelled": "Contract cancelled — never activated",
+        "ended-in-dispute": "Ended in dispute — the claim ended without agreement",
+        "closed-by-settlement": "Closed by the settlement of the claim"
       },
       "actions": {
         "openContract": "Open contract details",
@@ -1992,7 +2073,8 @@
         "close": "Close rental · item received",
         "reportDamage": "Report damage or non-return",
         "openDamageCase": "Open damage case",
-        "notActiveHint": "This contract has not been activated, so it is not a running rental: closing it as \"item received\" and reporting damage or non-return are available only once the rental is active. The section below shows what applies now."
+        "notActiveHint": "This contract has not been activated, so it is not a running rental: closing it as \"item received\" and reporting damage or non-return are available only once the rental is active. The section below shows what applies now.",
+        "oneClaimHint": "A rental has one claim only, and this rental already has one; damage or non-return cannot be reported again."
       },
       "outcome": {
         "closedTitle": "Rental closed",
@@ -2006,7 +2088,12 @@
         "openCase": "Open case",
         "cancelledTitle": "Contract cancelled",
         "cancelledHint": "This contract was cancelled without being activated.",
-        "cancelledOn": "Cancelled on {at}. The contract was never activated."
+        "cancelledOn": "Cancelled on {at}. The contract was never activated.",
+        "endedInDisputeTitle": "Ended in dispute",
+        "endedInDisputeHint": "The claim ended without agreement, so the rental was closed as \"Ended in dispute\", and the claim amount stays held from the customer's eligibility. The neutral dispute file is available on the claim page.",
+        "closedBySettlementTitle": "Rental closed by the settlement of the claim",
+        "closedBySettlementHint": "The claim ended by agreement, so the rental was closed and the customer's eligibility was released in full.",
+        "openClaim": "Open the claim"
       },
       "finalizedBanner": {
         "title": "Contract closed",
@@ -2286,7 +2373,7 @@
           "title": "Objection to the return declaration",
           "intro": {
             "title": "The objection is recorded by this claim",
-            "hint": "Your objection to the customer's return declaration is recorded by opening this claim. Choose the reason, then complete the amount, the description and the evidence. The customer is asked to respond to the claim within its period, and the rental stays active until the claim ends."
+            "hint": "Your objection to the customer's return declaration is recorded by opening this claim. Choose the reason, then complete the amount, the description and the evidence. The customer is asked to respond to the claim within its period, and the rental stays active until the claim ends; the end of the claim closes it. A rental has one claim only."
           },
           "reason": {
             "title": "Reason for the objection",
@@ -2304,9 +2391,14 @@
           "submit": "Record the objection and open the claim",
           "confirmSheet": {
             "title": "Record the objection by opening the claim?",
-            "description": "Your objection to {customer}'s return declaration is recorded by opening a claim of {amount} on the {item} contract. The customer is asked to respond within its period, and the rental stays active until the claim ends.",
+            "description": "Your objection to {customer}'s return declaration is recorded by opening a claim of {amount} on the {item} contract. The customer is asked to respond within its period, and the rental stays active until the claim ends; the end of the claim closes it.",
             "confirm": "Record objection"
           }
+        },
+        "oneClaim": {
+          "title": "A rental has one claim only",
+          "body": "A claim was already recorded on this rental; a second claim cannot be opened.",
+          "back": "Back to the rental"
         }
       }
     },
@@ -2557,7 +2649,10 @@
         "customer_response_deadline_set": "Customer response window set (48 hours)",
         "customer_no_response_recorded": "Customer non-response documented",
         "case_dismissed_by_lend": "Case closed administratively",
-        "unknown": "Case update"
+        "unknown": "Case update",
+        "deadline_reminder_sent": "Deadline reminder sent",
+        "direct_step_expired": "Direct settlement deadline passed without an answer",
+        "lend_proposal_expired": "Deadline to answer Lend's proposal passed (silence counts as a rejection)"
       },
       "rental": {
         "endedViaDispute": "This rental ended through the dispute path, not a normal return.",
@@ -3333,7 +3428,8 @@
       "status": {
         "pending": "Awaiting response",
         "accepted": "Accepted",
-        "rejected": "Rejected"
+        "rejected": "Rejected",
+        "expired": "Lapsed without an answer"
       },
       "respondedBy": {
         "merchant": "Store response",
@@ -3361,7 +3457,7 @@
     },
     "lend": {
       "title": "Lend settlement assistance",
-      "body": "The two direct settlement rounds ended without agreement. Lend is now reviewing the documented case as a neutral mediator between the parties.",
+      "body": "The claim is now in Lend mediation, without agreement between the parties. Lend is reviewing the documented case as a neutral mediator between the parties.",
       "waiting": "Waiting for Lend's settlement proposal.",
       "proposalTitle": "Lend settlement proposal",
       "proposedAt": "Proposed on",
@@ -3430,11 +3526,138 @@
     "deadline": {
       "requiredTitle": "You have a claim from the merchant. Please respond within 48 hours.",
       "endsAt": "Response window ends: {dateTime}",
-      "consequence": "If no response is received within the window, the non-response will be documented and the case will proceed on the available information.",
+      "consequence": "If you do not respond within the window, the non-response is documented and the claim moves to Lend mediation. Not responding does not mean you accept the claim.",
       "expiredTitle": "The response window has ended",
       "expiredBody": "The 48-hour response window has ended. The non-response is being documented in the case record, and the case proceeds on the available information.",
       "recordedTitle": "Non-response documented",
       "recordedBody": "The response window ended and the non-response was documented in the case record. The case continues under Lend review on the available information. Documentation does not mean the claim was approved."
+    },
+    "steps": {
+      "deadline": "The deadline ends at: {dateTime}",
+      "overdue": "The deadline has passed. What happens on no response is applied at the next periodic check; an answer that arrives before it is accepted.",
+      "noDeadline": "No deadline is recorded for this step.",
+      "customer": {
+        "customer_response": {
+          "title": "Awaiting your response to the claim",
+          "body": "You have 48 hours to accept or object to the claim. If you do not respond in time, the non-response is documented and the claim moves to Lend mediation. Not responding does not mean you accept the claim."
+        },
+        "direct_proposal": {
+          "title": "Direct settlement: no offer yet",
+          "body": "You or the merchant can make a settlement offer within the deadline. If no offer is made before it ends, the claim moves to Lend mediation."
+        },
+        "direct_response_you": {
+          "title": "Awaiting your answer to the settlement offer",
+          "body": "You have 48 hours to accept or reject the offer. If you do not answer in time, the offer lapses and the claim moves to Lend mediation."
+        },
+        "direct_response_other": {
+          "title": "Awaiting the merchant's answer to your offer",
+          "body": "The merchant has 48 hours to accept or reject the offer. If they do not answer in time, the offer lapses and the claim moves to Lend mediation."
+        },
+        "lend_preparing": {
+          "title": "Lend is preparing a settlement proposal",
+          "body": "The claim is now in Lend mediation. Nothing is needed from you for now; you will be notified when the proposal is issued. Each party then has 48 hours to answer."
+        },
+        "lend_proposal_you": {
+          "title": "Awaiting your answer to Lend's proposal",
+          "body": "You have 48 hours to accept or reject the proposal. Silence counts as a rejection: if you do not answer in time, the claim ends without agreement, the neutral dispute file is issued, and the rental is closed as \"Ended in dispute\"; the claim amount stays held from your eligibility."
+        },
+        "lend_proposal_other": {
+          "title": "Your answer is recorded. Awaiting the merchant's answer to Lend's proposal",
+          "body": "The merchant has 48 hours to answer. Their silence counts as a rejection: if they do not answer in time, the claim ends without agreement, the neutral dispute file is issued, and the rental is closed as \"Ended in dispute\"; the claim amount stays held from your eligibility."
+        }
+      },
+      "merchant": {
+        "customer_response": {
+          "title": "Awaiting the customer's response to the claim",
+          "body": "The customer has 48 hours to accept or object to the claim. If they do not respond in time, the non-response is documented and the claim moves to Lend mediation."
+        },
+        "direct_proposal": {
+          "title": "Direct settlement: no offer yet",
+          "body": "You or the customer can make a settlement offer within the deadline. If no offer is made before it ends, the claim moves to Lend mediation."
+        },
+        "direct_response_you": {
+          "title": "Awaiting your answer to the customer's offer",
+          "body": "You have 48 hours to accept or reject the offer. If you do not answer in time, the offer lapses and the claim moves to Lend mediation."
+        },
+        "direct_response_other": {
+          "title": "Awaiting the customer's answer to your offer",
+          "body": "The customer has 48 hours to accept or reject the offer. If they do not answer in time, the offer lapses and the claim moves to Lend mediation."
+        },
+        "lend_preparing": {
+          "title": "Lend is preparing a settlement proposal",
+          "body": "The claim is now in Lend mediation. Nothing is needed from you for now; you will be notified when the proposal is issued. Each party then has 48 hours to answer."
+        },
+        "lend_proposal_you": {
+          "title": "Awaiting your answer to Lend's proposal",
+          "body": "You have 48 hours to accept or reject the proposal. Silence counts as a rejection: if you do not answer in time, the claim ends without agreement, the neutral dispute file is issued, and the rental is closed as \"Ended in dispute\"; the claim amount stays held from the customer's eligibility."
+        },
+        "lend_proposal_other": {
+          "title": "Your answer is recorded. Awaiting the customer's answer to Lend's proposal",
+          "body": "The customer has 48 hours to answer. Their silence counts as a rejection: if they do not answer in time, the claim ends without agreement, the neutral dispute file is issued, and the rental is closed as \"Ended in dispute\"; the claim amount stays held from the customer's eligibility."
+        }
+      },
+      "admin": {
+        "customer_response_customer": {
+          "title": "Awaiting the customer's response to the claim",
+          "body": "If the deadline ends without a response, the non-response is documented and the claim moves to Lend mediation."
+        },
+        "direct_proposal_both": {
+          "title": "Direct settlement: awaiting an offer from either party",
+          "body": "If no offer is made before the deadline, the claim moves to Lend mediation."
+        },
+        "direct_response_customer": {
+          "title": "Awaiting the customer's answer to the merchant's offer",
+          "body": "If the customer does not answer before the deadline, the offer lapses and the claim moves to Lend mediation."
+        },
+        "direct_response_merchant": {
+          "title": "Awaiting the merchant's answer to the customer's offer",
+          "body": "If the merchant does not answer before the deadline, the offer lapses and the claim moves to Lend mediation."
+        },
+        "lend_preparing": {
+          "title": "Awaiting Lend's proposal",
+          "body": "This step has no deadline in the system. Once the proposal is issued, each party has 48 hours to answer."
+        },
+        "lend_proposal_both": {
+          "title": "Awaiting both parties' answers to Lend's proposal",
+          "body": "Silence counts as a rejection: if a party does not answer before the deadline, the claim ends without agreement, the neutral dispute file is issued, and the rental is closed as \"Ended in dispute\"; the claim amount stays held from the customer's eligibility."
+        },
+        "lend_proposal_customer": {
+          "title": "Awaiting the customer's answer to Lend's proposal",
+          "body": "Silence counts as a rejection: if the customer does not answer before the deadline, the claim ends without agreement, the neutral dispute file is issued, and the rental is closed as \"Ended in dispute\"; the claim amount stays held from the customer's eligibility."
+        },
+        "lend_proposal_merchant": {
+          "title": "Awaiting the merchant's answer to Lend's proposal",
+          "body": "Silence counts as a rejection: if the merchant does not answer before the deadline, the claim ends without agreement, the neutral dispute file is issued, and the rental is closed as \"Ended in dispute\"; the claim amount stays held from the customer's eligibility."
+        }
+      },
+      "overdueFirst": "The deadline has passed. The non-response is documented and the claim moves to Lend mediation at the next periodic check."
+    },
+    "endRules": {
+      "title": "How the claim ends",
+      "active": "The rental stays active until the claim ends, and the end of the claim closes it.",
+      "customer": {
+        "agreement": "By agreement (you accept the claim, an agreement in the settlement rounds, or both parties accept Lend's proposal): the rental is closed and your eligibility is released in full.",
+        "noAgreement": "Without agreement (Lend's proposal rejected or not answered): the neutral dispute file is issued, the rental is closed as \"Ended in dispute\", and the claim amount ({amount}) stays held from your eligibility; the rest is released."
+      },
+      "merchant": {
+        "agreement": "By agreement (the customer accepts the claim, an agreement in the settlement rounds, or both parties accept Lend's proposal): the rental is closed and the customer's eligibility is released in full.",
+        "noAgreement": "Without agreement (Lend's proposal rejected or not answered): the neutral dispute file is issued, the rental is closed as \"Ended in dispute\", and the claim amount ({amount}) stays held from the customer's eligibility; the rest is released."
+      }
+    },
+    "rentalEnd": {
+      "settled": {
+        "title": "The rental was closed by the settlement of the claim",
+        "customer": "The claim ended by agreement, so the rental was closed and your eligibility was released in full.",
+        "merchant": "The claim ended by agreement, so the rental was closed and the customer's eligibility was released in full.",
+        "admin": "The rental was closed by the settlement of the claim; the customer's eligibility was released in full."
+      },
+      "unresolved": {
+        "title": "The rental ended in dispute",
+        "customer": "The claim ended without agreement, so the rental was closed as \"Ended in dispute\". {held} stays held from your eligibility, and {released} was released.",
+        "customerNoHold": "The claim ended without agreement, so the rental was closed as \"Ended in dispute\".",
+        "merchant": "The claim ended without agreement, so the rental was closed as \"Ended in dispute\", and the claim amount stays held from the customer's eligibility. The neutral dispute file is available on this page.",
+        "admin": "The rental was closed as \"Ended in dispute\"; the claim amount stays held from the customer's eligibility."
+      }
     }
   },
   "disputeFile": {
@@ -3556,7 +3779,7 @@
       "hint": "Returned the item? Record your declaration. The merchant gets a notification in the application and has 48 hours from your declaration to confirm receipt, or to object by opening a claim. If the merchant does not respond within that time, the rental is closed automatically.",
       "cta": "I returned the item",
       "sheetTitle": "Return declaration",
-      "sheetBody": "The merchant gets a notification in the application and has 48 hours from the time you record this declaration to confirm receipt or to object. If the merchant does not respond within the period, the rental is closed automatically and your eligibility is released. The merchant can object only by opening a claim: the item was not returned, or it was returned damaged. The case is then handled in the claim path and the rental stays active until the claim ends.",
+      "sheetBody": "The merchant gets a notification in the application and has 48 hours from the time you record this declaration to confirm receipt or to object. If the merchant does not respond within the period, the rental is closed automatically and your eligibility is released. The merchant can object only by opening a claim: the item was not returned, or it was returned damaged. The case is then handled in the claim path and the rental stays active until the claim ends, and the end of the claim closes it.",
       "noteLabel": "Note (optional)",
       "submit": "Record declaration"
     },
@@ -3592,9 +3815,9 @@
     },
     "closedAt": "Closed at: {at}",
     "claimPath": {
-      "customer": "The merchant objected to your declaration by opening a claim on this rental. Your declaration is recorded. The case is now in the claim path, not under administrative review. The rental stays active until the claim ends. Open the claim and respond within its period.",
-      "customerNoDeclaration": "A claim is open on this rental, and whether the item was returned is handled within it; a return declaration is therefore not recorded now. Open the claim and respond within its period. The rental stays active until the claim ends.",
-      "merchant": "Your objection to the customer's declaration is recorded by the claim open on this rental. The case is in the claim path, not under administrative review. Receipt cannot be confirmed and the rental cannot be closed before the claim ends.",
+      "customer": "The merchant objected to your declaration by opening a claim on this rental. Your declaration is recorded. The case is now in the claim path, not under administrative review. The rental stays active until the claim ends, and the end of the claim closes it. Open the claim and respond within its period.",
+      "customerNoDeclaration": "A claim is open on this rental, and whether the item was returned is handled within it; a return declaration is therefore not recorded now. Open the claim and respond within its period. The rental stays active until the claim ends, and the end of the claim closes it.",
+      "merchant": "Your objection to the customer's declaration is recorded by the claim open on this rental. The case is in the claim path, not under administrative review. Receipt cannot be confirmed and the rental cannot be closed before the claim ends; the end of the claim closes the rental.",
       "openCase": "Open the claim"
     },
     "bareObjection": {
@@ -3625,7 +3848,8 @@
     },
     "cancelled": {
       "summary": "The contract was cancelled without being activated."
-    }
+    },
+    "claimUsed": "A rental has one claim only, and this rental already has one; you cannot object to this declaration with a new claim. You can confirm the declaration."
   },
   "pendingWorkflows": {
     "retry": "Try again",

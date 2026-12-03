@@ -5,7 +5,12 @@ import { EmptyState, PageSkeleton } from '@/components/ui';
 import { BellIcon } from '@/components/icons';
 import { cn } from '@/lib/cn';
 import { logEvent } from '@/lib/observability/log';
-import { contractClosedNotificationKey } from '@/lib/pendingContractWorkflows';
+import {
+  claimIdOfClosedNotification,
+  contractClosedDisputeAmounts,
+  contractClosedNotificationKey,
+} from '@/lib/pendingContractWorkflows';
+import { disputeReminderCopyKey, movedToLendCopyKey } from '@/lib/disputeDeadline';
 import {
   RETURN_NOTIFICATION_TYPES,
   merchantReturnNotificationTarget,
@@ -118,7 +123,13 @@ export default function MerchantNotifications() {
         // An automatic closure (via "auto"): the merchant's own copy.
         (n.type as string) === 'contract_closed'
         ? contractClosedNotificationKey(n.metadata, 'merchant')
-        : // A return declaration / reminder / final warning is worded by the
+        : // 20260502132100 — the reminder speaks of the awaited step; a
+          // move to Lend after a silence is not "the two rounds ended".
+          (n.type as string) === 'dispute_deadline_reminder'
+          ? disputeReminderCopyKey(n.metadata, 'merchant')
+          : (n.type as string) === 'dispute_moved_to_lend'
+            ? movedToLendCopyKey(n.metadata)
+            : // A return declaration / reminder / final warning is worded by the
           // rule in force when it was written (before 20260502131900: review
           // queue, no automatic closure).
           returnNotificationCopyKey(n.type as string, n.created_at);
@@ -138,6 +149,12 @@ export default function MerchantNotifications() {
     // customer route.
     if (n.case_id) {
       navigate(`/merchant/damages/${n.case_id}`);
+      return;
+    }
+    // A rental closed by the end of its claim: that claim.
+    const claimId = claimIdOfClosedNotification(n.metadata);
+    if ((n.type as string) === 'contract_closed' && claimId) {
+      navigate(`/merchant/damages/${claimId}`);
       return;
     }
     // A return declaration / reminder / final warning: the rental it is

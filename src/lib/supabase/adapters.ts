@@ -303,7 +303,15 @@ export function adaptContractToHistory(
     counterparty: merchantName ?? '—',
     closedAt: row.ended_at ?? row.end_date,
     amount: Number(row.total_amount),
-    status: row.status === 'cancelled' ? 'cancelled' : 'completed',
+    status:
+      row.status === 'cancelled'
+        ? 'cancelled'
+        : // 20260502132100 — ended by its claim: never "completed".
+          row.closure_reason === 'dispute_unresolved'
+          ? 'disputed'
+          : row.closure_reason === 'dispute_settled'
+            ? 'closed'
+            : 'completed',
   };
 }
 
@@ -473,6 +481,11 @@ export function adaptContractToMerchantRental(
       // hours of silence. The merchant confirmed no receipt: the row
       // must not read "item returned" on the merchant's own timeline.
       timeline.push({ key: 'auto-closed', at: row.ended_at });
+    } else if (closureReason === 'dispute_unresolved') {
+      // 20260502132100 — ended by its claim, without agreement.
+      timeline.push({ key: 'ended-in-dispute', at: row.ended_at });
+    } else if (closureReason === 'dispute_settled') {
+      timeline.push({ key: 'closed-by-settlement', at: row.ended_at });
     } else if (closureReason === 'returned' || closureReason === 'returned_early') {
       timeline.push({ key: 'returned', at: row.ended_at });
     } else if (closureReason === 'not_handed_over') {

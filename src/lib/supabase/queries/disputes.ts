@@ -1,6 +1,7 @@
 import { requireSupabase } from '../client';
 import { DAMAGE_EVIDENCE_BUCKET, listCaseEvidence } from './damages';
 import type {
+  ContractDisputeHoldRow,
   DamageCaseRow,
   DamageEvidenceRow,
   DisputeEventRow,
@@ -179,4 +180,53 @@ export async function respondToLendProposal(
     p_accept: accept,
   });
   if (error) throw error;
+}
+
+// ---------------------------------------------------------------------
+// 20260502132100 — one claim per rental; the amount held after a rental
+// ended in dispute.
+// ---------------------------------------------------------------------
+
+/** Whether the rental already carries a claim, WHATEVER its state
+ *  (dismissed included): the database accepts one claim per rental
+ *  (P0038). Read failures count as "unknown" → null; callers then keep
+ *  their earlier behaviour and the server still refuses a second claim. */
+export async function contractHasAnyClaim(contractId: string): Promise<boolean | null> {
+  const sb = requireSupabase();
+  const { data, error } = await sb
+    .from('damage_cases')
+    .select('id')
+    .eq('contract_id', contractId)
+    .limit(1);
+  if (error) return null;
+  return (data ?? []).length > 0;
+}
+
+/** The amount held from the customer's eligibility after this rental
+ *  ended in dispute (one row per rental), or null. Readable by the
+ *  customer, the merchant's owner and administrators. */
+export async function fetchContractDisputeHold(
+  contractId: string,
+): Promise<ContractDisputeHoldRow | null> {
+  const sb = requireSupabase();
+  const { data, error } = await sb
+    .from('contract_dispute_holds')
+    .select('*')
+    .eq('contract_id', contractId)
+    .maybeSingle();
+  if (error) throw error;
+  return data;
+}
+
+/** The signed-in customer's held amounts (all rows; callers keep the
+ *  unreleased ones — see unreleasedHolds). */
+export async function listMyDisputeHolds(userId: string): Promise<ContractDisputeHoldRow[]> {
+  const sb = requireSupabase();
+  const { data, error } = await sb
+    .from('contract_dispute_holds')
+    .select('*')
+    .eq('customer_user_id', userId)
+    .order('created_at', { ascending: true });
+  if (error) throw error;
+  return data ?? [];
 }

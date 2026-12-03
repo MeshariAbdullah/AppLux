@@ -87,7 +87,7 @@ export function ContractRow({ contract }: { contract: Contract }) {
       subtitle={contract.counterparty}
       amount={formatCurrency(contract.monthlyAmount)}
       amountHint={t('sections.rentalFee')}
-      right={<ContractStatusChip status={contract.status} />}
+      right={<ContractStatusChip status={contract.status} closureReason={contract.closureReason} />}
     />
   );
 }

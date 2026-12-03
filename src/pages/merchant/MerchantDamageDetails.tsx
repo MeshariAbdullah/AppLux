@@ -30,9 +30,8 @@ import { cn } from '@/lib/cn';
 import { logEvent } from '@/lib/observability/log';
 import { translateError, withSupportId } from '@/lib/errors';
 import { useI18n, useT } from '@/lib/i18n';
-import { customerDeadlineState } from '@/lib/disputeDeadline';
+import { ClaimEndRules, ClaimRentalEndCard, ClaimStepCard, prospectiveHeld } from '@/components/dispute/ClaimStepCard';
 import { caseDescriptionDisplay, disputeEventLabel } from '@/lib/disputeEventLabel';
-import { formatValidUntil } from '@/lib/offerExpiry';
 import { useSensitiveFlow } from '@/lib/session/flowGuard';
 import { useStore } from '@/lib/store';
 import { exportDisputeFilePdf } from '@/lib/pdf/disputeFilePdf';
@@ -484,6 +483,12 @@ export default function MerchantDamageDetails() {
             </Card>
           )}
 
+          {/* ---------- 20260502132100: who is awaited, until when, and
+              what silence does ---------- */}
+          {kase.dispute_phase !== 'resolved' && (
+            <ClaimStepCard t={t} locale={locale} kase={kase} proposals={proposals} viewer="merchant" />
+          )}
+
           {/* ---------- phase panels ---------- */}
           {kase.dispute_phase === 'awaiting_customer' && (
             <Card padded className="space-y-2.5">
@@ -496,23 +501,8 @@ export default function MerchantDamageDetails() {
               <p className="text-[12.5px] text-ink-600 leading-relaxed">
                 {t('merchant.disputes.await.body')}
               </p>
-              {/* 48h customer response window — the merchant sees the
-                  exact end time, or (past it) that the case is about to
-                  proceed and is never blocked by silence. Legacy cases
-                  without a deadline show the original copy only. */}
-              {customerDeadlineState(kase, Date.now()) === 'active' &&
-                formatValidUntil(kase.customer_response_deadline, locale) && (
-                  <div className="rounded-xl2 bg-warn-50 ring-1 ring-warn-500/25 px-3.5 py-2.5 text-[12px] text-warn-700 num">
-                    {t('merchant.disputes.deadline.endsAt', {
-                      dateTime: formatValidUntil(kase.customer_response_deadline, locale)!,
-                    })}
-                  </div>
-                )}
-              {customerDeadlineState(kase, Date.now()) === 'expired' && (
-                <div className="rounded-xl2 bg-canvas-100 ring-1 ring-canvas-200 px-3.5 py-2.5 text-[12px] text-ink-600 leading-relaxed">
-                  {t('merchant.disputes.deadline.expiredBody')}
-                </div>
-              )}
+              {/* The 48-hour window, its end and what silence does:
+                  the step card above (20260502132100). */}
             </Card>
           )}
 
@@ -579,6 +569,24 @@ export default function MerchantDamageDetails() {
                   : undefined
               }
               busy={busy}
+            />
+          )}
+
+          {/* 20260502132100 — the end of the claim settles the rental. */}
+          {kase.dispute_phase === 'resolved' && contract?.closure_via === 'dispute' && (
+            <ClaimRentalEndCard
+              t={t}
+              viewer="merchant"
+              closureReason={contract.closure_reason}
+              hold={null}
+              formatCurrency={formatCurrency}
+            />
+          )}
+          {kase.dispute_phase !== 'resolved' && (
+            <ClaimEndRules
+              t={t}
+              viewer="merchant"
+              heldAmountLabel={formatCurrency(prospectiveHeld(kase.claim_amount, contract?.original_item_value))}
             />
           )}
 
@@ -711,7 +719,7 @@ function ProposalCard({
   formatDate: (d: string) => string;
 }) {
   const statusTone: StatusTone =
-    p.status === 'accepted' ? 'success' : p.status === 'rejected' ? 'neutral' : 'warn';
+    p.status === 'accepted' ? 'success' : p.status === 'rejected' || p.status === 'expired' ? 'neutral' : 'warn';
   return (
     <div className="rounded-xl2 bg-canvas-100 hairline p-3.5 space-y-1.5">
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">

@@ -4,7 +4,12 @@ import { Header, Screen } from '@/components/layout';
 import { EmptyState, PageSkeleton } from '@/components/ui';
 import { BellIcon } from '@/components/icons';
 import { cn } from '@/lib/cn';
-import { contractClosedNotificationKey } from '@/lib/pendingContractWorkflows';
+import {
+  claimIdOfClosedNotification,
+  contractClosedDisputeAmounts,
+  contractClosedNotificationKey,
+} from '@/lib/pendingContractWorkflows';
+import { disputeReminderCopyKey, movedToLendCopyKey } from '@/lib/disputeDeadline';
 import { useI18n, useT } from '@/lib/i18n';
 import { logEvent } from '@/lib/observability/log';
 import {
@@ -30,7 +35,7 @@ import {
 
 export default function Notifications() {
   const t = useT();
-  const { locale, formatDate } = useI18n();
+  const { locale, formatDate, formatCurrency } = useI18n();
   const navigate = useNavigate();
   const { configured, session } = useSupabaseAuth();
 
@@ -104,7 +109,29 @@ export default function Notifications() {
         // never the closed-rental wording.
         (n.type as string) === 'contract_closed'
         ? contractClosedNotificationKey(n.metadata)
-        : n.type;
+        : // 20260502132100 — the reminder speaks of the awaited step; a
+          // move to Lend after a silence is not "the two rounds ended".
+          (n.type as string) === 'dispute_deadline_reminder'
+          ? disputeReminderCopyKey(n.metadata, 'customer')
+          : (n.type as string) === 'dispute_moved_to_lend'
+            ? movedToLendCopyKey(n.metadata)
+            : n.type;
+
+  // The body; a rental ended in dispute names what stays held and what
+  // was released (amounts carried by the notification), when it can.
+  const bodyText = (n: NotificationRow) => {
+    const key = copyKey(n);
+    if (key === 'contract_closed_dispute_unresolved') {
+      const a = contractClosedDisputeAmounts(n.metadata);
+      return a
+        ? t('notifications.contract_closed_dispute_unresolved.body', {
+            held: formatCurrency(a.held),
+            released: formatCurrency(a.released),
+          })
+        : t('notifications.contract_closed_dispute_unresolved.bodyPlain');
+    }
+    return t(`notifications.${key}.body`, { merchantName: merchantName(n) });
+  };
 
   const open = (n: NotificationRow) => {
     if (!n.read_at) {
@@ -122,6 +149,12 @@ export default function Notifications() {
     // canonical UUID; offers keep the public review-token route.
     if (n.case_id) {
       navigate(`/disputes/${n.case_id}`);
+      return;
+    }
+    // A rental closed by the end of its claim: that claim.
+    const claimId = claimIdOfClosedNotification(n.metadata);
+    if ((n.type as string) === 'contract_closed' && claimId) {
+      navigate(`/disputes/${claimId}`);
       return;
     }
     navigate(n.scan_token ? `/review/${n.scan_token}` : '/contracts');
@@ -175,9 +208,7 @@ export default function Notifications() {
                       {t(`notifications.${copyKey(n)}.title`)}
                     </span>
                     <span className="mt-0.5 block text-[12.5px] text-ink-500 leading-relaxed">
-                      {t(`notifications.${copyKey(n)}.body`, {
-                        merchantName: merchantName(n),
-                      })}
+                      {bodyText(n)}
                     </span>
                     <span className="mt-1 block text-[11px] text-ink-400 num">
                       {formatDate(n.created_at)}

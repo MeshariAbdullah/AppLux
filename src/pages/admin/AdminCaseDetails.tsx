@@ -28,6 +28,7 @@ import { cn } from '@/lib/cn';
 import { logEvent } from '@/lib/observability/log';
 import { translateError, withSupportId } from '@/lib/errors';
 import { useI18n, useT } from '@/lib/i18n';
+import { ClaimRentalEndCard, ClaimStepCard } from '@/components/dispute/ClaimStepCard';
 import {
   adminDismissDisputeCase,
   fetchContractById,
@@ -399,6 +400,12 @@ function AdminCaseDetailsInner({
             </Card>
           )}
 
+          {/* 20260502132100 — who is awaited, until when, and what
+              silence does */}
+          {kase.dispute_phase !== 'resolved' && (
+            <ClaimStepCard t={t} locale={locale} kase={kase} proposals={proposals} viewer="admin" />
+          )}
+
           {/* direct settlement history */}
           {directProposals.length > 0 && (
             <Card padded className="space-y-2.5">
@@ -421,7 +428,7 @@ function AdminCaseDetailsInner({
                     </span>
                     <StatusChip
                       size="sm"
-                      tone={p.status === 'accepted' ? 'success' : p.status === 'rejected' ? 'neutral' : 'warn'}
+                      tone={p.status === 'accepted' ? 'success' : p.status === 'rejected' || p.status === 'expired' ? 'neutral' : 'warn'}
                       dot={false}
                       label={t(`disputes.settlement.status.${p.status}`)}
                     />
@@ -455,6 +462,17 @@ function AdminCaseDetailsInner({
                   await lendSubmitMediationProposal(kase.id, amount, note || undefined);
                 })
               }
+            />
+          )}
+
+          {/* 20260502132100 — the end of the claim settles the rental. */}
+          {kase.dispute_phase === 'resolved' && contract?.closure_via === 'dispute' && (
+            <ClaimRentalEndCard
+              t={t}
+              viewer="admin"
+              closureReason={contract.closure_reason}
+              hold={null}
+              formatCurrency={formatCurrency}
             />
           )}
 
