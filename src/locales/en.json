@@ -131,7 +131,11 @@
     "activationDeadlinePassed": "The activation deadline of this contract has passed. It can no longer be activated, and its receipt photos can no longer be added or changed.",
     "activationExceedsEligibility": "The contract cannot be activated because its amount exceeds the available rental balance.",
     "activationBlocked": "This contract can no longer be activated: the merchant has recorded that the item is back, or an administrative decision on it is open.",
-    "oneClaimPerRental": "A rental has one claim only, and this rental already has one. A second claim cannot be opened."
+    "oneClaimPerRental": "A rental has one claim only, and this rental already has one. A second claim cannot be opened.",
+    "disputeHoldNotHeld": "No amount is held on this rental, or it was already released.",
+    "disputeHoldRequestOpen": "A request to update the dispute on this rental is already with Lend. Wait for its decision before filing a new one.",
+    "disputeHoldRequestIncomplete": "Write a clear description (at least 10 characters) and attach at least one document you uploaded for this rental.",
+    "disputeHoldRequestStep": "This request is no longer awaiting this step (the answer period may have ended and it returned to Lend, or a decision was made)."
   },
   "suspension": {
     "banner": {
@@ -600,7 +604,8 @@
       "ended": "Ended",
       "cancelled": "Cancelled",
       "endedInDispute": "Ended in dispute",
-      "closedBySettlement": "Closed by settlement"
+      "closedBySettlement": "Closed by settlement",
+      "claimDropped": "Claim ended — no follow-up"
     },
     "note": {
       "signed": "Signed",
@@ -611,7 +616,8 @@
       "completed": "Completed",
       "closed": "Closed",
       "cancelled": "Cancelled",
-      "disputed": "Ended in dispute"
+      "disputed": "Ended in dispute",
+      "dropped": "Claim ended — no follow-up"
     }
   },
   "stores": {
@@ -699,7 +705,7 @@
     "unavailable": "Couldn't load the available balance and reserved amounts from the server. Try refreshing later.",
     "disputeHold": {
       "title": "Held because of a dispute",
-      "hint": "Part of the used amount: the amount of a claim that ended without agreement stays held from your eligibility.",
+      "hint": "Part of the used amount: an amount still held after a claim ended without agreement (the claim amount, or the amount of Lend's proposal). It is not released automatically.",
       "contract": "Contract {number}"
     }
   },
@@ -889,11 +895,11 @@
     },
     "dispute_deadline_reminder_lend_proposal": {
       "title": "Reminder: Lend's proposal awaits your answer",
-      "body": "Less than 24 hours remain to answer Lend's proposal. Silence counts as a rejection: if you do not answer, the claim ends without agreement, the neutral dispute file is issued, and the rental is closed as \"Ended in dispute\"; the claim amount stays held from your eligibility."
+      "body": "Less than 24 hours remain to answer Lend's proposal. The merchant's answer decides the end: if they accept it and you do not, the amount of Lend's proposal stays held from your eligibility; if they reject it, the claim amount stays held; if they do not answer, the claim drops and your eligibility is released in full."
     },
     "dispute_deadline_reminder_lend_proposal_merchant": {
       "title": "Reminder: Lend's proposal awaits your answer",
-      "body": "Less than 24 hours remain to answer Lend's proposal. Silence counts as a rejection: if you do not answer, the claim ends without agreement, the neutral dispute file is issued, and the rental is closed as \"Ended in dispute\"; the claim amount stays held from the customer's eligibility."
+      "body": "Less than 24 hours remain to answer Lend's proposal. If you do not answer in time, the claim drops (\"Claim ended — no follow-up\"), the rental is closed and the customer's eligibility is released in full."
     },
     "dispute_moved_to_lend_no_response": {
       "title": "The claim moved to Lend mediation",
@@ -910,11 +916,59 @@
     "contract_closed_dispute_unresolved": {
       "title": "The rental ended in dispute",
       "body": "The claim ended without agreement and the neutral dispute file was issued, so the rental was closed as \"Ended in dispute\". {held} stays held from your eligibility, and {released} was released.",
-      "bodyPlain": "The claim ended without agreement and the neutral dispute file was issued, so the rental was closed as \"Ended in dispute\"; the claim amount stays held from your eligibility and the rest was released."
+      "bodyPlain": "The claim ended without agreement and the neutral dispute file was issued, so the rental was closed as \"Ended in dispute\"; an amount stays held from your eligibility and the rest is released."
     },
     "contract_closed_dispute_unresolved_merchant": {
       "title": "The rental ended in dispute",
-      "body": "The claim ended without agreement and the neutral dispute file was issued, so the rental was closed as \"Ended in dispute\", and the claim amount stays held from the customer's eligibility. The file is available on the claim page."
+      "body": "The claim ended without agreement and the neutral dispute file was issued, so the rental was closed as \"Ended in dispute\"; an amount stays held from the customer's eligibility: the claim amount, or the amount of Lend's proposal if you accepted it. The file is available on the claim page."
+    },
+    "contract_closed_claim_dropped": {
+      "title": "Claim ended — no follow-up",
+      "body": "The merchant did not answer Lend's proposal in time, so the claim dropped. The rental was closed and your eligibility was released in full."
+    },
+    "contract_closed_claim_dropped_merchant": {
+      "title": "Claim ended — no follow-up",
+      "body": "You did not answer Lend's proposal in time, so the claim dropped and the rental was closed; the customer's eligibility was released in full."
+    },
+    "dispute_claim_dropped": {
+      "title": "The claim dropped",
+      "body": "The merchant did not answer Lend's proposal in time, so the claim dropped and the rental was closed; your eligibility was released in full."
+    },
+    "dispute_claim_dropped_merchant": {
+      "title": "The claim dropped — no follow-up",
+      "body": "You did not answer Lend's proposal in time, so the claim dropped and the rental was closed; the customer's eligibility was released in full."
+    },
+    "dispute_hold_released_merchant": {
+      "title": "The held amount was released",
+      "body": "The merchant confirmed a settlement outside the platform, so {amount} was released to your eligibility."
+    },
+    "dispute_hold_released_merchant_merchant": {
+      "title": "The held amount was released",
+      "body": "Your confirmation of a settlement outside the platform is recorded, and {amount} was released to the customer's eligibility."
+    },
+    "dispute_hold_released_lend": {
+      "title": "Lend released the held amount",
+      "body": "Lend decided to release {amount} to your eligibility. Reason: {reason}"
+    },
+    "dispute_hold_released_lend_merchant": {
+      "title": "Lend released the held amount",
+      "body": "Lend decided to release {amount} to the customer's eligibility. Reason: {reason}"
+    },
+    "dispute_hold_request_forwarded_respond": {
+      "title": "Your answer is needed on a request to update the dispute",
+      "body": "Lend sent you the other party's request to update the dispute. You have until {deadline} to answer with your statement and documents; if you do not, the request returns to Lend to decide on what it has."
+    },
+    "dispute_hold_request_forwarded_informed": {
+      "title": "Your request was sent to the other party",
+      "body": "Lend sent your request to update the dispute to the other party, who may answer until {deadline}; it then returns to Lend to decide."
+    },
+    "dispute_hold_request_rejected_mine": {
+      "title": "Your request to update the dispute was refused",
+      "body": "Lend refused your request; the amount stays held. Reason: {reason}. You may file a new request later."
+    },
+    "dispute_hold_request_rejected_other": {
+      "title": "The other party's request to update the dispute was refused",
+      "body": "Lend refused the other party's request; the amount stays held. Reason: {reason}"
     }
   },
   "profile": {
@@ -1184,7 +1238,8 @@
       "closureNotHandedOver": "The contract was closed without handing over the piece — the rental never started.",
       "closureUnspecified": "The contract was closed. A return of the piece is only recorded here when it was documented.",
       "closureDisputeSettled": "The rental was closed by the settlement of the claim.",
-      "closureDisputeUnresolved": "Ended in dispute: the claim ended without agreement and the neutral dispute file was issued."
+      "closureDisputeUnresolved": "Ended in dispute: the claim ended without agreement and the neutral dispute file was issued.",
+      "closureClaimDropped": "Claim ended — no follow-up: the merchant did not answer Lend's proposal, so the rental was closed and the eligibility released in full."
     },
     "descriptions": {
       "request": "The merchant issued the offer and contract and sent them to you in-app.",
@@ -1443,11 +1498,16 @@
         },
         "unresolved": {
           "title": "Ended in dispute",
-          "body": "Claim {caseNumber} ended without agreement and the neutral dispute file was issued. The rental is closed; {held} stays held from your eligibility, and {released} was released.",
+          "body": "Claim {caseNumber} ended without agreement and the neutral dispute file was issued. The rental is closed; {held} stays held from your eligibility ({basis}), and {released} was released.",
           "bodyNoHold": "Claim {caseNumber} ended without agreement and the neutral dispute file was issued; the rental is closed.",
-          "bodyUnknown": "Claim {caseNumber} ended without agreement and the neutral dispute file was issued. The rental is closed; the claim amount stays held from your eligibility."
+          "bodyUnknown": "Claim {caseNumber} ended without agreement and the neutral dispute file was issued. The rental is closed; an amount stays held from your eligibility.",
+          "bodyReleased": "Claim {caseNumber} ended without agreement and the neutral dispute file was issued; the rental is closed. The amount that was held ({held}) has been released."
         },
-        "openCase": "Open the claim"
+        "openCase": "Open the claim",
+        "dropped": {
+          "title": "Claim ended — no follow-up",
+          "body": "The merchant did not answer Lend's proposal on claim {caseNumber} in time, so the claim dropped. The rental was closed and your eligibility was released in full."
+        }
       }
     },
     "note": {
@@ -1980,7 +2040,8 @@
         "not-handed-over": "Closed — not handed over",
         "cancelled": "Cancelled",
         "ended-in-dispute": "Ended in dispute",
-        "closed-by-settlement": "Closed by settlement"
+        "closed-by-settlement": "Closed by settlement",
+        "claim-dropped": "Claim ended — no follow-up"
       },
       "filterReview": "Customer review",
       "reviewStart": "Starts {date}"
@@ -2064,7 +2125,8 @@
         "not-handed-over": "Contract closed — item never handed over",
         "cancelled": "Contract cancelled — never activated",
         "ended-in-dispute": "Ended in dispute — the claim ended without agreement",
-        "closed-by-settlement": "Closed by the settlement of the claim"
+        "closed-by-settlement": "Closed by the settlement of the claim",
+        "claim-dropped": "Claim ended — no follow-up; the rental was closed"
       },
       "actions": {
         "openContract": "Open contract details",
@@ -2090,10 +2152,12 @@
         "cancelledHint": "This contract was cancelled without being activated.",
         "cancelledOn": "Cancelled on {at}. The contract was never activated.",
         "endedInDisputeTitle": "Ended in dispute",
-        "endedInDisputeHint": "The claim ended without agreement, so the rental was closed as \"Ended in dispute\", and the claim amount stays held from the customer's eligibility. The neutral dispute file is available on the claim page.",
+        "endedInDisputeHint": "The claim ended without agreement, so the rental was closed as \"Ended in dispute\", and the {basis} stays held from the customer's eligibility. The neutral dispute file is available on the claim page.",
         "closedBySettlementTitle": "Rental closed by the settlement of the claim",
         "closedBySettlementHint": "The claim ended by agreement, so the rental was closed and the customer's eligibility was released in full.",
-        "openClaim": "Open the claim"
+        "openClaim": "Open the claim",
+        "claimDroppedTitle": "Claim ended — no follow-up",
+        "claimDroppedHint": "You did not answer Lend's proposal in time, so the claim dropped and the rental was closed; the customer's eligibility was released in full."
       },
       "finalizedBanner": {
         "title": "Contract closed",
@@ -2595,7 +2659,8 @@
         "direct_settlement": "The parties reached an agreement",
         "lend_settlement": "Agreement reached with Lend's help",
         "unresolved": "No agreement was reached",
-        "dismissed": "Case closed administratively"
+        "dismissed": "Case closed administratively",
+        "claim_dropped": "Claim dropped — no follow-up"
       },
       "await": {
         "title": "Awaiting the renter's response",
@@ -2619,7 +2684,8 @@
         "direct_settlement": "The parties agreed on {amount} in direct settlement. It is documented and the case is closed.",
         "lend_settlement": "Both parties accepted the settlement proposal of {amount}. The agreement is documented and the case is closed.",
         "unresolved": "Settlement attempts through Lend ended without agreement. Neither party has been declared correct; a neutral, documented case file will be available to both parties later.",
-        "dismissed": "Processing of this case inside Lend was ended administratively without this being a ruling for either party; the contract continues in its current state."
+        "dismissed": "Processing of this case inside Lend was ended administratively without this being a ruling for either party; the contract continues in its current state.",
+        "claim_dropped": "You did not answer Lend's proposal in time, so the claim dropped and the rental was closed; the customer's eligibility was released in full."
       },
       "timeline": {
         "title": "Case journey",
@@ -2652,7 +2718,9 @@
         "unknown": "Case update",
         "deadline_reminder_sent": "Deadline reminder sent",
         "direct_step_expired": "Direct settlement deadline passed without an answer",
-        "lend_proposal_expired": "Deadline to answer Lend's proposal passed (silence counts as a rejection)"
+        "lend_proposal_expired": "The deadline to answer Lend's proposal passed",
+        "customer_rejected_lend_proposal": "Renter rejected Lend's proposal (awaiting the store's answer)",
+        "claim_dropped": "Claim dropped: the store did not answer Lend's proposal in time"
       },
       "rental": {
         "endedViaDispute": "This rental ended through the dispute path, not a normal return.",
@@ -2766,7 +2834,9 @@
         "supportDesc": "Customer and merchant tickets.",
         "comingSoon": "Coming soon",
         "pendingContracts": "Pending contracts",
-        "pendingContractsDesc": "Late activation and cancellation decisions."
+        "pendingContractsDesc": "Late activation and cancellation decisions.",
+        "holdRequests": "Dispute update requests",
+        "holdRequestsDesc": "Requests to release amounts held after \"Ended in dispute\""
       },
       "footerNote": {
         "title": "Operations only",
@@ -3269,7 +3339,8 @@
         "lend_mediation": "Needs Lend",
         "agreed": "Closed with agreement",
         "unresolved": "No agreement",
-        "dismissed": "Dismissed"
+        "dismissed": "Dismissed",
+        "dropped": "Dropped — no follow-up"
       },
       "needsAction": "Lend action needed",
       "merchantLabel": "Store",
@@ -3349,6 +3420,78 @@
         "notFound": "This request no longer exists. The list has been refreshed."
       },
       "openPendingContract": "Open the pending contract"
+    },
+    "holdRequests": {
+      "title": "Dispute update requests",
+      "intro": "The parties' requests after a claim ended without agreement. A held amount is released only by your decision here or by the merchant's confirmation of a settlement.",
+      "empty": "No open requests.",
+      "status": {
+        "pending_review": "Awaiting your decision",
+        "awaiting_response": "Awaiting the other party's answer",
+        "released": "Released",
+        "rejected": "Refused",
+        "closed": "Closed (released another way)"
+      },
+      "by": {
+        "customer": "Request by the customer",
+        "merchant": "Request by the merchant"
+      },
+      "detailTitle": "Request to update the dispute",
+      "notFound": "Request not found.",
+      "rental": "Rental",
+      "contract": "Contract number",
+      "customer": "Customer",
+      "merchant": "Merchant",
+      "held": "Held amount",
+      "alreadyReleased": "released",
+      "claim": "Claim",
+      "answerOf": {
+        "customer": "The customer's answer",
+        "merchant": "The merchant's answer"
+      },
+      "forwardNote": "Your note when sending: {note}",
+      "lapsed": "The answer period passed without an answer; the request returned to you.",
+      "awaiting": "Awaiting an answer until {deadline}.",
+      "decide": {
+        "title": "Decision",
+        "intro": "Three options: release the amount; send the request to the other party for an answer within 48 hours, after which it returns to you; or refuse the request (the amount stays held and a new request can be filed later).",
+        "reasonLabel": "Reason or note",
+        "reasonPlaceholder": "Required to release or refuse; optional when sending",
+        "shared": "The reason is shown to both parties as you write it, without your name.",
+        "release": "Release the amount",
+        "forward": "Send to the other party for an answer",
+        "reject": "Refuse the request"
+      },
+      "confirm": {
+        "release": {
+          "title": "Release the held amount",
+          "body": "{amount} is released to the customer's eligibility at once and both parties are told, with the reason. This cannot be undone."
+        },
+        "forward": {
+          "title": "Send the request to the other party",
+          "body": "The request and its documents are sent to the other party for an answer within 48 hours; both parties are told. After the answer or the deadline it returns to you."
+        },
+        "reject": {
+          "title": "Refuse the request",
+          "body": "{amount} stays held and both parties are told, with the reason. A new request can be filed later."
+        },
+        "confirm": "Confirm",
+        "cancel": "Back"
+      },
+      "outcome": {
+        "released": "Released by Lend's decision",
+        "rejected": "Request refused",
+        "closed": "Request closed after the amount was released another way"
+      },
+      "history": "Decision history",
+      "decision": {
+        "released_by_merchant": "Released by the merchant (settled outside the platform)",
+        "released": "Released by Lend",
+        "forwarded": "Sent to the other party",
+        "rejected": "Request refused",
+        "response_lapsed": "Answer period passed without an answer"
+      },
+      "privacy": "The parties never see an administrator's name or id; they see the decision and its reason only."
     }
   },
   "offer": {
@@ -3472,8 +3615,25 @@
         "title": "Reject Lend proposal",
         "body": "Rejecting the proposal ends settlement through Lend and closes the case without agreement.",
         "confirm": "Confirm rejection",
-        "cancel": "Back"
-      }
+        "cancel": "Back",
+        "bodyCustomer": "Your rejection alone does not end the claim: the merchant's answer decides. If the merchant accepts the proposal, it ends \"Ended in dispute\" and the amount of Lend's proposal stays held from your eligibility; if they reject it, the claim amount stays held; if they do not answer in time, the claim drops and your eligibility is released in full.",
+        "bodyMerchant": "Rejecting ends the claim at once without agreement: the neutral dispute file is issued, the rental is closed as \"Ended in dispute\", and the claim amount stays held from the customer's eligibility."
+      },
+      "record": {
+        "title": "Lend's proposal",
+        "customer": "The customer's answer",
+        "merchant": "The merchant's answer",
+        "answer": {
+          "accepted": "Accepted",
+          "rejected": "Rejected",
+          "none": "No answer"
+        }
+      },
+      "waitingMerchant": {
+        "accepted": "Awaiting the merchant's answer. If they accept the proposal, the claim ends by agreement.",
+        "rejected": "Awaiting the merchant's answer. Your rejection alone does not end the claim; the merchant's answer decides."
+      },
+      "waitingCustomerAfterAccept": "Awaiting the customer's answer. If they do not accept the proposal, the claim ends \"Ended in dispute\" and the amount of Lend's proposal stays held."
     },
     "resolved": {
       "claim_accepted": {
@@ -3498,7 +3658,11 @@
         "body": "Processing of this case inside Lend was ended without this being a ruling for either party; the contract continues in its current state."
       },
       "agreedAmount": "Agreed amount",
-      "resolvedAt": "Closed on"
+      "resolvedAt": "Closed on",
+      "claim_dropped": {
+        "title": "The claim dropped — the merchant did not follow up",
+        "body": "The merchant did not answer Lend's proposal in time, so the claim dropped. The rental was closed and your eligibility was released in full."
+      }
     },
     "notFound": {
       "title": "Case unavailable",
@@ -3559,11 +3723,19 @@
         },
         "lend_proposal_you": {
           "title": "Awaiting your answer to Lend's proposal",
-          "body": "You have 48 hours to accept or reject the proposal. Silence counts as a rejection: if you do not answer in time, the claim ends without agreement, the neutral dispute file is issued, and the rental is closed as \"Ended in dispute\"; the claim amount stays held from your eligibility."
+          "body": "You have 48 hours to accept or reject the proposal. The merchant's answer decides how the claim ends: if the merchant rejects it, the rental ends \"Ended in dispute\" and the claim amount stays held from your eligibility; if the merchant accepts it and you do not (by rejecting or staying silent), it ends \"Ended in dispute\" and the amount of Lend's proposal stays held; if the merchant does not answer in time, the claim drops, the rental is closed and your eligibility is released in full."
         },
-        "lend_proposal_other": {
-          "title": "Your answer is recorded. Awaiting the merchant's answer to Lend's proposal",
-          "body": "The merchant has 48 hours to answer. Their silence counts as a rejection: if they do not answer in time, the claim ends without agreement, the neutral dispute file is issued, and the rental is closed as \"Ended in dispute\"; the claim amount stays held from your eligibility."
+        "lend_proposal_you_merchant_accepted": {
+          "title": "The merchant accepted Lend's proposal — awaiting your answer",
+          "body": "You have 48 hours. If you accept the proposal, the claim ends by agreement, the rental is closed and your eligibility is released in full. If you reject it or do not answer in time, that counts as a rejection: the claim ends \"Ended in dispute\", the neutral dispute file is issued, and the amount of Lend's proposal stays held from your eligibility; the rest is released."
+        },
+        "lend_proposal_other_accepted": {
+          "title": "Your acceptance is recorded. Awaiting the merchant's answer",
+          "body": "The merchant has 48 hours to answer. If they accept, the claim ends by agreement, the rental is closed and your eligibility is released in full. If they reject, it ends \"Ended in dispute\" and the claim amount stays held from your eligibility. If they do not answer in time, the claim drops, the rental is closed and your eligibility is released in full."
+        },
+        "lend_proposal_other_rejected": {
+          "title": "Your rejection is recorded. Awaiting the merchant's answer",
+          "body": "Your rejection alone does not end the claim; the merchant's answer decides, and they have 48 hours. If the merchant accepts the proposal, it ends \"Ended in dispute\" and the amount of Lend's proposal stays held from your eligibility. If they reject it, the claim amount stays held. If they do not answer in time, the claim drops, the rental is closed and your eligibility is released in full."
         }
       },
       "merchant": {
@@ -3589,11 +3761,19 @@
         },
         "lend_proposal_you": {
           "title": "Awaiting your answer to Lend's proposal",
-          "body": "You have 48 hours to accept or reject the proposal. Silence counts as a rejection: if you do not answer in time, the claim ends without agreement, the neutral dispute file is issued, and the rental is closed as \"Ended in dispute\"; the claim amount stays held from the customer's eligibility."
+          "body": "You have 48 hours. If you do not answer in time, the claim drops (\"Claim ended — no follow-up\"), the rental is closed and the customer's eligibility is released in full. If you reject the proposal, the claim ends at once \"Ended in dispute\" and the claim amount stays held from the customer's eligibility. If you accept it: it ends by agreement if the customer accepts too; otherwise \"Ended in dispute\" and the amount of Lend's proposal stays held."
         },
         "lend_proposal_other": {
-          "title": "Your answer is recorded. Awaiting the customer's answer to Lend's proposal",
-          "body": "The customer has 48 hours to answer. Their silence counts as a rejection: if they do not answer in time, the claim ends without agreement, the neutral dispute file is issued, and the rental is closed as \"Ended in dispute\"; the claim amount stays held from the customer's eligibility."
+          "title": "Your acceptance is recorded. Awaiting the customer's answer to Lend's proposal",
+          "body": "The customer has 48 hours. If they accept, the claim ends by agreement, the rental is closed and their eligibility is released in full. If they reject or do not answer in time, the claim ends \"Ended in dispute\", the neutral dispute file is issued, and the amount of Lend's proposal stays held from the customer's eligibility."
+        },
+        "lend_proposal_you_customer_accepted": {
+          "title": "The customer accepted Lend's proposal — awaiting your answer",
+          "body": "You have 48 hours. If you accept, the claim ends by agreement, the rental is closed and the customer's eligibility is released in full. If you reject, it ends \"Ended in dispute\" and the claim amount stays held from the customer's eligibility. If you do not answer in time, the claim drops (\"Claim ended — no follow-up\"), the rental is closed and the customer's eligibility is released in full."
+        },
+        "lend_proposal_you_customer_rejected": {
+          "title": "The customer rejected Lend's proposal — awaiting your answer",
+          "body": "You have 48 hours and your answer decides the end. If you accept the proposal, the claim ends \"Ended in dispute\" and the amount of Lend's proposal stays held from the customer's eligibility. If you reject it, the claim amount stays held. If you do not answer in time, the claim drops (\"Claim ended — no follow-up\"), the rental is closed and the customer's eligibility is released in full."
         }
       },
       "admin": {
@@ -3619,15 +3799,15 @@
         },
         "lend_proposal_both": {
           "title": "Awaiting both parties' answers to Lend's proposal",
-          "body": "Silence counts as a rejection: if a party does not answer before the deadline, the claim ends without agreement, the neutral dispute file is issued, and the rental is closed as \"Ended in dispute\"; the claim amount stays held from the customer's eligibility."
+          "body": "The merchant's answer decides the end. If the merchant does not answer before the deadline, the claim drops, the rental is closed and the customer's eligibility is released in full. If they reject, it ends \"Ended in dispute\" with the claim amount held. If they accept and the customer does not, it ends \"Ended in dispute\" with the amount of Lend's proposal held."
         },
         "lend_proposal_customer": {
           "title": "Awaiting the customer's answer to Lend's proposal",
-          "body": "Silence counts as a rejection: if the customer does not answer before the deadline, the claim ends without agreement, the neutral dispute file is issued, and the rental is closed as \"Ended in dispute\"; the claim amount stays held from the customer's eligibility."
+          "body": "The merchant accepted the proposal. If the customer does not accept it (by rejecting, or by silence until the deadline), the claim ends \"Ended in dispute\" and the amount of Lend's proposal stays held from the customer's eligibility."
         },
         "lend_proposal_merchant": {
           "title": "Awaiting the merchant's answer to Lend's proposal",
-          "body": "Silence counts as a rejection: if the merchant does not answer before the deadline, the claim ends without agreement, the neutral dispute file is issued, and the rental is closed as \"Ended in dispute\"; the claim amount stays held from the customer's eligibility."
+          "body": "The customer's answer is recorded. If the merchant does not answer before the deadline, the claim drops, the rental is closed and the customer's eligibility is released in full; if they reject, it ends \"Ended in dispute\" with the claim amount held; if they accept: agreement if the customer accepted, otherwise \"Ended in dispute\" with the amount of Lend's proposal held."
         }
       },
       "overdueFirst": "The deadline has passed. The non-response is documented and the claim moves to Lend mediation at the next periodic check."
@@ -3637,11 +3817,15 @@
       "active": "The rental stays active until the claim ends, and the end of the claim closes it.",
       "customer": {
         "agreement": "By agreement (you accept the claim, an agreement in the settlement rounds, or both parties accept Lend's proposal): the rental is closed and your eligibility is released in full.",
-        "noAgreement": "Without agreement (Lend's proposal rejected or not answered): the neutral dispute file is issued, the rental is closed as \"Ended in dispute\", and the claim amount ({amount}) stays held from your eligibility; the rest is released."
+        "noAgreement": "Without agreement at Lend's proposal: the neutral dispute file is issued and the rental is closed as \"Ended in dispute\". The merchant's answer decides what stays held: if they reject the proposal, the claim amount ({amount}) stays held from your eligibility; if they accept it and you do not, the amount of Lend's proposal stays held. The rest is released.",
+        "dropped": "If the merchant does not answer Lend's proposal in time: the claim drops (\"Claim ended — no follow-up\"), the rental is closed and your eligibility is released in full.",
+        "release": "A held amount is never released automatically: the merchant releases it by confirming a settlement outside the platform, or Lend by a decision on a \"request to update the dispute\" that either party files with a document."
       },
       "merchant": {
         "agreement": "By agreement (the customer accepts the claim, an agreement in the settlement rounds, or both parties accept Lend's proposal): the rental is closed and the customer's eligibility is released in full.",
-        "noAgreement": "Without agreement (Lend's proposal rejected or not answered): the neutral dispute file is issued, the rental is closed as \"Ended in dispute\", and the claim amount ({amount}) stays held from the customer's eligibility; the rest is released."
+        "noAgreement": "Without agreement at Lend's proposal: the neutral dispute file is issued and the rental is closed as \"Ended in dispute\". If you reject the proposal, the claim amount ({amount}) stays held from the customer's eligibility; if you accept it and the customer does not, the amount of Lend's proposal stays held.",
+        "dropped": "If you do not answer Lend's proposal in time: the claim drops (\"Claim ended — no follow-up\"), the rental is closed and the customer's eligibility is released in full.",
+        "release": "A held amount is never released automatically: you release it if the matter was settled outside the platform, or Lend by a decision on a \"request to update the dispute\" that either party files with a document."
       }
     },
     "rentalEnd": {
@@ -3653,11 +3837,25 @@
       },
       "unresolved": {
         "title": "The rental ended in dispute",
-        "customer": "The claim ended without agreement, so the rental was closed as \"Ended in dispute\". {held} stays held from your eligibility, and {released} was released.",
+        "customer": "The claim ended without agreement, so the rental was closed as \"Ended in dispute\". {held} stays held from your eligibility ({basis}), and {released} was released.",
         "customerNoHold": "The claim ended without agreement, so the rental was closed as \"Ended in dispute\".",
-        "merchant": "The claim ended without agreement, so the rental was closed as \"Ended in dispute\", and the claim amount stays held from the customer's eligibility. The neutral dispute file is available on this page.",
-        "admin": "The rental was closed as \"Ended in dispute\"; the claim amount stays held from the customer's eligibility."
+        "merchant": "The claim ended without agreement, so the rental was closed as \"Ended in dispute\", and the {basis} stays held from the customer's eligibility. The neutral dispute file is available on this page.",
+        "admin": "The rental was closed as \"Ended in dispute\"; the {basis} stays held from the customer's eligibility."
+      },
+      "dropped": {
+        "title": "Claim ended — no follow-up",
+        "customer": "The merchant did not answer Lend's proposal in time, so the claim dropped. The rental was closed and your eligibility was released in full.",
+        "merchant": "You did not answer Lend's proposal in time, so the claim dropped and the rental was closed; the customer's eligibility was released in full.",
+        "admin": "The merchant did not answer Lend's proposal in time, so the claim dropped and the rental was closed; the customer's eligibility was released in full."
+      },
+      "released": {
+        "merchant": "The held amount ({held}) was released after the merchant confirmed a settlement outside the platform.",
+        "lend": "The held amount ({held}) was released by a decision of Lend."
       }
+    },
+    "holdBasis": {
+      "claim_amount": "claim amount",
+      "lend_proposal": "amount of Lend's proposal"
     }
   },
   "disputeFile": {
@@ -3844,7 +4042,13 @@
       "contract_closed": "Contract closed",
       "pending_contract_cancelled": "Contract cancelled by administrative decision",
       "late_activation_granted": "A late-activation window was granted",
-      "pending_return_confirmed": "Merchant confirmed the item is back with them"
+      "pending_return_confirmed": "Merchant confirmed the item is back with them",
+      "dispute_hold_released": "The held amount was released",
+      "dispute_hold_request_submitted": "A request to update the dispute was filed with Lend",
+      "dispute_hold_request_forwarded": "Lend sent the request to the other party for an answer",
+      "dispute_hold_request_answered": "The other party answered the request",
+      "dispute_hold_request_rejected": "Lend refused the request to update the dispute",
+      "dispute_hold_response_lapsed": "The answer period passed without an answer; the request returned to Lend"
     },
     "cancelled": {
       "summary": "The contract was cancelled without being activated."
@@ -4139,6 +4343,89 @@
           "submit": "Approve and cancel"
         }
       }
+    }
+  },
+  "disputeHold": {
+    "title": "Amount held because of the dispute",
+    "heldLabel": "Held from the customer's eligibility",
+    "releasedLabel": "Was held, now released",
+    "how": {
+      "customer": "This amount is not released automatically. The merchant releases it by confirming a settlement outside the platform, or Lend by a decision on a \"request to update the dispute\" that you or the merchant file with a document (a judgment, a settlement, a receipt, or other).",
+      "merchant": "This amount is not released automatically. If the matter was settled outside the platform, press \"Settled outside the platform\" to release it at once. You or the customer may also file a \"request to update the dispute\" with Lend, with a document."
+    },
+    "released": {
+      "lend": "{amount} was released by a decision of Lend. Reason: {reason}",
+      "merchant": {
+        "customer": "{amount} was released after the merchant confirmed a settlement outside the platform.",
+        "merchant": "{amount} was released by your confirmation of a settlement outside the platform."
+      }
+    },
+    "release": {
+      "button": "Settled outside the platform",
+      "title": "Confirm the settlement outside the platform",
+      "body": "You confirm that the dispute was settled outside the platform: {amount} is released to the customer's eligibility at once, and the customer is told. This cannot be undone.",
+      "confirm": "Release the amount",
+      "cancel": "Back"
+    },
+    "request": {
+      "open": "Request to update the dispute",
+      "title": "Request to Lend to update the dispute",
+      "intro": "Explain what changed after the claim ended (for example: a settlement, a payment, a judgment) and attach at least one document. Lend reviews the request and may release the amount, send the request to the other party for an answer within 48 hours, or refuse it with a reason.",
+      "descriptionLabel": "Description",
+      "descriptionPlaceholder": "What happened after the claim ended?",
+      "documentsLabel": "Documents",
+      "documentsHint": "PDF or image (JPEG, PNG or WEBP), up to 10 MB per file, up to 10 files.",
+      "submit": "Send the request to Lend",
+      "cancel": "Cancel",
+      "byYou": "Your request to update the dispute",
+      "by": {
+        "customer": "The customer's request to update the dispute",
+        "merchant": "The merchant's request to update the dispute"
+      },
+      "forwardNote": "Lend's note to the other party: {note}"
+    },
+    "status": {
+      "pending_review": "With Lend for review.",
+      "awaiting_response": {
+        "you": "Lend sent the request to you for an answer until {deadline}. If you do not answer, the request returns to Lend to decide on what it has.",
+        "other": "Sent to the other party for an answer until {deadline}; it then returns to Lend."
+      },
+      "released": "Lend released the amount. Reason: {reason}",
+      "rejected": "Request refused: {reason}. The amount stays held; a new request can be filed later.",
+      "closed": "Closed after the amount was released."
+    },
+    "chip": {
+      "pending_review": "With Lend",
+      "awaiting_response": "Awaiting an answer",
+      "released": "Released",
+      "rejected": "Refused",
+      "closed": "Closed"
+    },
+    "answer": {
+      "yours": "Your answer",
+      "by": {
+        "customer": "The customer's answer",
+        "merchant": "The merchant's answer"
+      },
+      "lapsed": "The answer period passed without an answer; the request returned to Lend to decide on what it has.",
+      "title": "Your answer to the request",
+      "intro": "Write your statement and attach any documents you have (optional) until {deadline}. If you do not answer, the request returns to Lend to decide on what it has.",
+      "textLabel": "Your statement",
+      "textPlaceholder": "What is your answer to the request?",
+      "documentsLabel": "Documents (optional)",
+      "submit": "Send the answer"
+    },
+    "document": "Document",
+    "form": {
+      "fileProblem": {
+        "type": "\"{name}\": type not accepted. Accepted: PDF, JPEG, PNG or WEBP.",
+        "size": "\"{name}\": larger than 10 MB."
+      },
+      "tooMany": "At most {max} files.",
+      "remove": "Remove",
+      "documentRequired": "At least one document is required.",
+      "textTooShort": "Write at least {min} characters.",
+      "never": "The amount is released only by the merchant's confirmation of a settlement or by a decision of Lend."
     }
   }
 }

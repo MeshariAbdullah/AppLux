@@ -9,7 +9,14 @@ import {
   contractClosedDisputeAmounts,
   contractClosedNotificationKey,
 } from '@/lib/pendingContractWorkflows';
-import { disputeReminderCopyKey, movedToLendCopyKey } from '@/lib/disputeDeadline';
+import {
+  disputeHoldNotificationContract,
+  disputeHoldNotificationKey,
+  disputeHoldNotificationVars,
+  disputeReminderCopyKey,
+  movedToLendCopyKey,
+} from '@/lib/disputeDeadline';
+import { formatValidUntil } from '@/lib/offerExpiry';
 import { useI18n, useT } from '@/lib/i18n';
 import { logEvent } from '@/lib/observability/log';
 import {
@@ -115,7 +122,11 @@ export default function Notifications() {
           ? disputeReminderCopyKey(n.metadata, 'customer')
           : (n.type as string) === 'dispute_moved_to_lend'
             ? movedToLendCopyKey(n.metadata)
-            : n.type;
+            : // 20260502132200 — the claim dropped; a held amount released;
+              // a request to update the dispute sent on or refused.
+              (n.type as string).startsWith('dispute_hold_') || (n.type as string) === 'dispute_claim_dropped'
+              ? disputeHoldNotificationKey(n.type as string, n.metadata, 'customer')
+              : n.type;
 
   // The body; a rental ended in dispute names what stays held and what
   // was released (amounts carried by the notification), when it can.
@@ -130,7 +141,10 @@ export default function Notifications() {
           })
         : t('notifications.contract_closed_dispute_unresolved.bodyPlain');
     }
-    return t(`notifications.${key}.body`, { merchantName: merchantName(n) });
+    return t(`notifications.${key}.body`, {
+      merchantName: merchantName(n),
+      ...disputeHoldNotificationVars(n.metadata, formatCurrency, (iso) => formatValidUntil(iso, locale) ?? formatDate(iso)),
+    });
   };
 
   const open = (n: NotificationRow) => {
@@ -149,6 +163,12 @@ export default function Notifications() {
     // canonical UUID; offers keep the public review-token route.
     if (n.case_id) {
       navigate(`/disputes/${n.case_id}`);
+      return;
+    }
+    // A held amount (released / a request): the rental's page.
+    const holdContract = disputeHoldNotificationContract(n.type as string, n.metadata);
+    if (holdContract) {
+      navigate(`/track/contract/${holdContract}`);
       return;
     }
     // A rental closed by the end of its claim: that claim.

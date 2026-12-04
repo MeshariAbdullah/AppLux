@@ -509,6 +509,7 @@ export function closureDescriptionKeyFor(
     | 'not_handed_over'
     | 'dispute_settled'
     | 'dispute_unresolved'
+    | 'claim_dropped'
     | null
     | undefined,
   via?: 'merchant' | 'mutual' | 'auto' | 'admin' | 'dispute' | null,
@@ -517,6 +518,8 @@ export function closureDescriptionKeyFor(
   // ("ended in dispute"). Never the "piece returned" copy.
   if (reason === 'dispute_unresolved') return 'journey.simpleDescriptions.closureDisputeUnresolved';
   if (reason === 'dispute_settled') return 'journey.simpleDescriptions.closureDisputeSettled';
+  // 20260502132200 — the claim dropped (no follow-up by the merchant).
+  if (reason === 'claim_dropped') return 'journey.simpleDescriptions.closureClaimDropped';
   // 20260502131900 — closed automatically after the merchant's 48 hours
   // of silence on the return declaration: said as such.
   if (via === 'auto') return 'journey.simpleDescriptions.closureAuto';

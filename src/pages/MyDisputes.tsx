@@ -34,7 +34,7 @@ const FILTERS: Filter[] = ['all', 'action', 'settling', 'lend', 'finished'];
 
 function phaseTone(row: DamageCaseRow): StatusTone {
   if (row.dispute_phase === 'resolved') {
-    return row.dispute_outcome === 'unresolved' || row.dispute_outcome === 'dismissed'
+    return row.dispute_outcome === 'unresolved' || row.dispute_outcome === 'dismissed' || row.dispute_outcome === 'claim_dropped'
       ? 'neutral'
       : 'success';
   }

@@ -21,6 +21,10 @@ export type {
   DamageCaseInsert,
   ContractReceiptPhotoRow,
   ContractDisputeHoldRow,
+  DisputeHoldDecisionRow,
+  DisputeHoldRequestDocumentRow,
+  DisputeHoldRequestRow,
+  DisputeHoldRequestStatus,
   DamageCaseRow,
   DamageEvidenceInsert,
   DamageEvidenceRow,
@@ -225,6 +229,32 @@ export type {
   DisputeEvidenceItem,
   DisputeProposalWithResponses,
 } from './queries/disputes';
+
+export {
+  DISPUTE_DOCUMENTS_BUCKET,
+  DISPUTE_DOCUMENT_MAX_BYTES,
+  DISPUTE_DOCUMENT_TYPES,
+  DISPUTE_DOCUMENTS_MAX,
+  DISPUTE_TEXT_MAX,
+  DISPUTE_TEXT_MIN,
+  adminDecideDisputeHoldRequest,
+  disputeDocumentPath,
+  disputeDocumentProblem,
+  fetchDisputeHoldRequest,
+  listDisputeHoldDecisions,
+  listDisputeHoldsByContracts,
+  listDisputeHoldRequests,
+  listOpenDisputeHoldRequests,
+  merchantReleaseDisputeHold,
+  respondToDisputeHoldRequest,
+  submitDisputeHoldRequest,
+  uploadDisputeDocument,
+} from './queries/disputeHolds';
+export type {
+  DisputeDocumentRef,
+  DisputeHoldDocument,
+  DisputeHoldRequestWithDocuments,
+} from './queries/disputeHolds';
 
 export {
   SupabaseAuthProvider,

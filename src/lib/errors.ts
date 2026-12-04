@@ -140,6 +140,12 @@ export function translateError(
     // One claim per rental (20260502132100): a second claim is refused,
     // whatever the state of the first.
     if (code === 'P0038') return t('errors.oneClaimPerRental');
+    // The release of a held amount and the requests to update a dispute
+    // (20260502132200).
+    if (code === 'P0039') return t('errors.disputeHoldNotHeld');
+    if (code === 'P0043') return t('errors.disputeHoldRequestOpen');
+    if (code === 'P0044') return t('errors.disputeHoldRequestIncomplete');
+    if (code === 'P0054') return t('errors.disputeHoldRequestStep');
     // Settlement offer above the original item value (20260502125900).
     // The panels pre-validate with the exact cap; this is the server
     // backstop copy for bypassed/stale submissions.

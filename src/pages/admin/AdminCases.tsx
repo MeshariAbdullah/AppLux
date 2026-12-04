@@ -37,7 +37,9 @@ type Filter =
   | 'lend_mediation'
   | 'agreed'
   | 'unresolved'
-  | 'dismissed';
+  | 'dismissed'
+  // 20260502132200 — the claim dropped (no answer of the merchant to Lend's proposal)
+  | 'dropped';
 
 const FILTERS: Filter[] = [
   'all',
@@ -47,6 +49,7 @@ const FILTERS: Filter[] = [
   'agreed',
   'unresolved',
   'dismissed',
+  'dropped',
 ];
 
 const AGREED: ReadonlyArray<string | null> = [
@@ -88,6 +91,8 @@ function matchesFilter(row: DamageCaseRow, f: Filter): boolean {
         row.dispute_phase === 'resolved' &&
         (row.dispute_outcome === 'dismissed' || row.dispute_outcome === null)
       );
+    case 'dropped':
+      return row.dispute_phase === 'resolved' && row.dispute_outcome === 'claim_dropped';
   }
 }
 

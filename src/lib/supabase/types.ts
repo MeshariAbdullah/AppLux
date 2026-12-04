@@ -307,6 +307,9 @@ export type RentalContractRow = {
     | 'not_handed_over'
     | 'dispute_settled'
     | 'dispute_unresolved'
+    // 20260502132200 — the claim dropped: the merchant did not answer
+    // Lend's proposal in time; everything released.
+    | 'claim_dropped'
     | null;
   closure_via?: 'merchant' | 'mutual' | 'auto' | 'admin' | 'dispute' | null;
   closure_note?: string | null;
@@ -379,7 +382,14 @@ export type NotificationType =
   | 'dispute_unresolved'
   // 20260502132100 — one reminder 24 hours before a claim step's deadline;
   // metadata { step, deadline }.
-  | 'dispute_deadline_reminder';
+  | 'dispute_deadline_reminder'
+  // 20260502132200 — the claim dropped (the merchant did not answer
+  // Lend's proposal); the release of a held amount and the requests to
+  // update a dispute. All carry metadata.contract_id.
+  | 'dispute_claim_dropped'
+  | 'dispute_hold_released'
+  | 'dispute_hold_request_forwarded'
+  | 'dispute_hold_request_rejected';
 export type NotificationRow = {
   id: string;
   user_id: string;
@@ -453,7 +463,11 @@ export type DisputeOutcome =
   | 'direct_settlement'
   | 'lend_settlement'
   | 'unresolved'
-  | 'dismissed';
+  | 'dismissed'
+  /** 20260502132200 — the merchant did not answer Lend's proposal in
+   *  time: the claim dropped (status 'dismissed'), the rental closed,
+   *  everything released. Not a dismissal by Lend. */
+  | 'claim_dropped';
 export type DisputeParty = 'merchant' | 'customer' | 'lend';
 
 export type DisputeProposalResponseRow = {
@@ -544,6 +558,59 @@ export type ContractDisputeHoldRow = {
   released_amount: number;
   created_at: string;
   released_at: string | null;
+  /** 20260502132200 — what is held: the claim amount, or the amount of
+   *  Lend's proposal the merchant accepted. */
+  hold_basis?: 'claim_amount' | 'lend_proposal';
+  /** Who released it: the merchant ("settled outside the platform") or
+   *  Lend (a decision on a request). Which administrator: never here. */
+  released_by_party?: 'merchant' | 'lend' | null;
+  release_basis?: 'settled_outside_platform' | 'lend_decision' | null;
+  /** Lend's written reason, shared with both parties. */
+  release_reason?: string | null;
+  release_request_id?: string | null;
+};
+
+/** 20260502132200 — a party's request to Lend to update an ended dispute. */
+export type DisputeHoldRequestStatus = 'pending_review' | 'awaiting_response' | 'released' | 'rejected' | 'closed';
+export type DisputeHoldRequestRow = {
+  id: string;
+  contract_id: string;
+  requested_by_party: 'customer' | 'merchant';
+  requested_by_user_id: string;
+  description: string;
+  status: DisputeHoldRequestStatus;
+  forwarded_at: string | null;
+  /** Lend's optional note to the other party when it sent the request. */
+  forward_note: string | null;
+  response_party: 'customer' | 'merchant' | null;
+  response_deadline: string | null;
+  response_text: string | null;
+  responded_at: string | null;
+  response_lapsed_at: string | null;
+  /** Lend's reason for a release or a refusal — shared with both parties. */
+  decision_reason: string | null;
+  decided_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+export type DisputeHoldRequestDocumentRow = {
+  id: string;
+  request_id: string;
+  stage: 'request' | 'response';
+  party: 'customer' | 'merchant';
+  storage_path: string;
+  file_name: string | null;
+  created_at: string;
+};
+/** Readable by administrators only. */
+export type DisputeHoldDecisionRow = {
+  id: string;
+  contract_id: string;
+  request_id: string | null;
+  decision: 'released_by_merchant' | 'released' | 'forwarded' | 'rejected' | 'response_lapsed';
+  decided_by_user_id: string | null;
+  reason: string | null;
+  created_at: string;
 };
 export type DamageCaseInsert = Partial<DamageCaseRow> & {
   case_number: string;
@@ -830,6 +897,24 @@ export type Database = {
         Update: never;
         Relationships: [];
       };
+      dispute_hold_requests: {
+        Row: DisputeHoldRequestRow;
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      dispute_hold_request_documents: {
+        Row: DisputeHoldRequestDocumentRow;
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      dispute_hold_decisions: {
+        Row: DisputeHoldDecisionRow;
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
       damage_evidence: {
         Row: DamageEvidenceRow;
         Insert: DamageEvidenceInsert;
@@ -937,6 +1022,23 @@ export type Database = {
       };
       admin_dismiss_dispute_case: {
         Args: { p_case_id: string; p_reason: string };
+        Returns: undefined;
+      };
+      // 20260502132200 — the release of a held amount.
+      merchant_release_dispute_hold: {
+        Args: { p_contract_id: string };
+        Returns: undefined;
+      };
+      submit_dispute_hold_request: {
+        Args: { p_contract_id: string; p_description: string; p_documents: { path: string; name: string }[] };
+        Returns: string;
+      };
+      respond_to_dispute_hold_request: {
+        Args: { p_request_id: string; p_text: string; p_documents: { path: string; name: string }[] };
+        Returns: undefined;
+      };
+      admin_decide_dispute_hold_request: {
+        Args: { p_request_id: string; p_decision: 'release' | 'forward' | 'reject'; p_reason: string | null };
         Returns: undefined;
       };
       /** Read-only wizard-draft restore check (20260502130200):

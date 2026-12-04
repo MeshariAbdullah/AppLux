@@ -113,6 +113,8 @@ const AdminUsers = lazyWithReload(() => import('@/pages/admin/AdminUsers'));
 const AdminUserDetails = lazyWithReload(() => import('@/pages/admin/AdminUserDetails'));
 const AdminCases = lazyWithReload(() => import('@/pages/admin/AdminCases'));
 const AdminCaseDetails = lazyWithReload(() => import('@/pages/admin/AdminCaseDetails'));
+const AdminHoldRequests = lazyWithReload(() => import('@/pages/admin/AdminHoldRequests'));
+const AdminHoldRequestDetails = lazyWithReload(() => import('@/pages/admin/AdminHoldRequestDetails'));
 const AdminPendingContracts = lazyWithReload(
   () => import('@/pages/admin/AdminPendingContracts'),
 );
@@ -504,6 +506,24 @@ export function AppRoutes() {
           element={
             <RequireRole role="admin" fallback="/welcome">
               <AdminCaseDetails />
+            </RequireRole>
+          }
+        />
+        {/* 20260502132200 — the parties' requests to update a dispute
+            that ended without agreement (the release of a held amount). */}
+        <Route
+          path="/admin/hold-requests"
+          element={
+            <RequireRole role="admin" fallback="/welcome">
+              <AdminHoldRequests />
+            </RequireRole>
+          }
+        />
+        <Route
+          path="/admin/hold-requests/:id"
+          element={
+            <RequireRole role="admin" fallback="/welcome">
+              <AdminHoldRequestDetails />
             </RequireRole>
           }
         />

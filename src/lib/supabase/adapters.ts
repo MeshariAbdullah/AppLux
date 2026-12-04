@@ -311,7 +311,9 @@ export function adaptContractToHistory(
           ? 'disputed'
           : row.closure_reason === 'dispute_settled'
             ? 'closed'
-            : 'completed',
+            : row.closure_reason === 'claim_dropped'
+              ? 'dropped'
+              : 'completed',
   };
 }
 
@@ -486,6 +488,9 @@ export function adaptContractToMerchantRental(
       timeline.push({ key: 'ended-in-dispute', at: row.ended_at });
     } else if (closureReason === 'dispute_settled') {
       timeline.push({ key: 'closed-by-settlement', at: row.ended_at });
+    } else if (closureReason === 'claim_dropped') {
+      // 20260502132200 — the claim dropped: no return is documented.
+      timeline.push({ key: 'claim-dropped', at: row.ended_at });
     } else if (closureReason === 'returned' || closureReason === 'returned_early') {
       timeline.push({ key: 'returned', at: row.ended_at });
     } else if (closureReason === 'not_handed_over') {

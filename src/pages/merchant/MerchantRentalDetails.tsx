@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Header, Screen } from '@/components/layout';
 import { ClosureRequestPanel } from '@/components/rental/ClosureRequestPanel';
+import { DisputeHoldPanel } from '@/components/dispute/DisputeHoldPanel';
 import { objectionClaimPath } from '@/lib/returnResponsePeriod';
 import { PendingWorkflowPanel } from '@/components/rental/PendingWorkflowPanel';
 import { merchantActiveRentalActionsOffered } from '@/lib/pendingContractWorkflows';
@@ -39,12 +40,13 @@ import {
   fetchContractById,
   fetchContractDamageCase,
   contractHasAnyClaim,
+  fetchContractDisputeHold,
   fetchMerchant,
   fetchNoteByContractId,
   fetchProfile,
   useSupabaseAuth,
 } from '@/lib/supabase';
-import type { DamageCaseRow } from '@/lib/supabase';
+import type { ContractDisputeHoldRow, DamageCaseRow } from '@/lib/supabase';
 import type {
   MerchantNafithState,
   MerchantRental,
@@ -141,7 +143,7 @@ function stageAt(rental: MerchantRental, key: StageKey): string | undefined {
 
 export default function MerchantRentalDetails() {
   const t = useT();
-  const { formatCurrency, formatDate, dir } = useI18n();
+  const { formatCurrency, formatDate, dir, locale } = useI18n();
   const navigate = useNavigate();
   const { id } = useParams();
   const { merchantRentals } = useStore();
@@ -167,6 +169,9 @@ export default function MerchantRentalDetails() {
   // 20260502132100 — a rental has ONE claim, whatever its state
   // (dismissed included). True: no second claim is offered.
   const [claimUsed, setClaimUsed] = useState(false);
+  // 20260502132200 — the amount held after the rental ended in dispute;
+  // the merchant may release it ("settled outside the platform").
+  const [disputeHold, setDisputeHold] = useState<ContractDisputeHoldRow | null>(null);
   // Initialise `resolving` lazily based on whether the effect below
   // is actually going to run a fetch. Critical fix: the previous
   // `useState(false)` caused the first render to satisfy the
@@ -192,6 +197,7 @@ export default function MerchantRentalDetails() {
     setLiveRental(null);
     setLiveContractStatus(null);
     setDisputeCase(null);
+    setDisputeHold(null);
     setResolving(true);
     (async () => {
       // Phase 4A: contract / merchant / note read through the memory
@@ -238,6 +244,11 @@ export default function MerchantRentalDetails() {
       if (cancelled) return;
       setDisputeCase(damageCase);
       setClaimUsed(anyClaim === true);
+      if (contract.closure_reason === 'dispute_unresolved') {
+        const holdRow = await fetchContractDisputeHold(contract.id).catch(() => null);
+        if (cancelled) return;
+        setDisputeHold(holdRow);
+      }
       setLiveContractStatus(contract.status);
       const customerName = customer?.full_name ?? '—';
       // Data-consistency fix: the headline is the REAL invoice item
@@ -359,13 +370,15 @@ export default function MerchantRentalDetails() {
   const autoClosed = closureState === 'closed' && !cancelled && rental.closureVia === 'auto';
   // 20260502132100 — ended by its claim: by agreement, or without one
   // ("ended in dispute"). Never the "item received" wording.
-  const endedByClaim: 'settled' | 'unresolved' | null =
+  const endedByClaim: 'settled' | 'unresolved' | 'dropped' | null =
     closureState === 'closed' && !cancelled
       ? rental.closureReason === 'dispute_unresolved'
         ? 'unresolved'
         : rental.closureReason === 'dispute_settled'
           ? 'settled'
-          : null
+          : rental.closureReason === 'claim_dropped'
+            ? 'dropped'
+            : null
       : null;
   // An active rental that already had its one claim: no second one.
   const secondClaimBlocked = claimUsed && closureState === 'active';
@@ -532,22 +545,26 @@ export default function MerchantRentalDetails() {
               data-end={endedByClaim}
             >
               <span className="h-10 w-10 shrink-0 rounded-xl grid place-items-center ring-1 bg-white text-ink-600 ring-canvas-200">
-                {endedByClaim === 'settled' ? <CheckIcon size={18} /> : <AlertIcon size={18} />}
+                {endedByClaim === 'unresolved' ? <AlertIcon size={18} /> : <CheckIcon size={18} />}
               </span>
               <div className="min-w-0 flex-1">
                 <div className="text-[13.5px] font-semibold text-ink-900">
                   {t(
                     endedByClaim === 'settled'
                       ? 'merchant.rental.outcome.closedBySettlementTitle'
-                      : 'merchant.rental.outcome.endedInDisputeTitle',
+                      : endedByClaim === 'dropped'
+                        ? 'merchant.rental.outcome.claimDroppedTitle'
+                        : 'merchant.rental.outcome.endedInDisputeTitle',
                   )}
                 </div>
-                <div className="mt-0.5 text-[12px] leading-relaxed text-ink-600">
-                  {t(
-                    endedByClaim === 'settled'
-                      ? 'merchant.rental.outcome.closedBySettlementHint'
-                      : 'merchant.rental.outcome.endedInDisputeHint',
-                  )}
+                <div className="mt-0.5 text-[12px] leading-relaxed text-ink-600" data-testid="rental-claim-end-hint">
+                  {endedByClaim === 'settled'
+                    ? t('merchant.rental.outcome.closedBySettlementHint')
+                    : endedByClaim === 'dropped'
+                      ? t('merchant.rental.outcome.claimDroppedHint')
+                      : t('merchant.rental.outcome.endedInDisputeHint', {
+                          basis: t(`disputes.holdBasis.${disputeHold?.hold_basis === 'lend_proposal' ? 'lend_proposal' : 'claim_amount'}`),
+                        })}
                 </div>
                 {disputeCase && (
                   <Link
@@ -568,6 +585,23 @@ export default function MerchantRentalDetails() {
                 )}
               </div>
             </div>
+          )}
+          {/* 20260502132200 — the amount held after the rental ended in
+              dispute: the merchant releases it ("settled outside the
+              platform"), or either party asks Lend to update the dispute. */}
+          {endedByClaim === 'unresolved' && disputeHold && Number(disputeHold.held_amount) > 0 && (
+            <DisputeHoldPanel
+              t={t}
+              locale={locale}
+              viewer="merchant"
+              contractId={disputeHold.contract_id}
+              hold={disputeHold}
+              formatCurrency={formatCurrency}
+              formatDate={formatDate}
+              onChanged={async () => {
+                setDisputeHold(await fetchContractDisputeHold(disputeHold.contract_id).catch(() => null));
+              }}
+            />
           )}
           {!cancelled && !autoClosed && !endedByClaim && closureState !== 'active' && (
             <div
@@ -1191,6 +1225,8 @@ function eventVisual(key: MerchantRentalTimelineKey): {
     case 'ended-in-dispute':
       return { icon: <AlertIcon size={14} />, tone: 'bg-canvas-100 text-ink-600' };
     case 'closed-by-settlement':
+      return { icon: <CheckIcon size={14} />, tone: 'bg-canvas-100 text-ink-600' };
+    case 'claim-dropped':
       return { icon: <CheckIcon size={14} />, tone: 'bg-canvas-100 text-ink-600' };
     case 'closed':
       return { icon: <CheckIcon size={14} />, tone: 'bg-canvas-100 text-ink-500' };

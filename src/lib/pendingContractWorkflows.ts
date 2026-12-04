@@ -792,7 +792,9 @@ export type ContractClosedNotificationKey =
   | 'contract_closed_dispute_settled'
   | 'contract_closed_dispute_settled_merchant'
   | 'contract_closed_dispute_unresolved'
-  | 'contract_closed_dispute_unresolved_merchant';
+  | 'contract_closed_dispute_unresolved_merchant'
+  | 'contract_closed_claim_dropped'
+  | 'contract_closed_claim_dropped_merchant';
 
 /** 20260502131900 — the automatic closure after the merchant's 48 hours
  *  of silence arrives as the same type with the metadata
@@ -812,8 +814,13 @@ export function contractClosedNotificationKey(
   // 20260502132100 — the end of the rental's claim closed it: by
   // agreement, or without one ("ended in dispute"). Each party's words.
   if (m.via === 'dispute') {
+    // 20260502132200 — or the claim dropped (no follow-up by the merchant).
     const base =
-      m.reason === 'dispute_settled' ? 'contract_closed_dispute_settled' : 'contract_closed_dispute_unresolved';
+      m.reason === 'dispute_settled'
+        ? 'contract_closed_dispute_settled'
+        : m.reason === 'claim_dropped'
+          ? 'contract_closed_claim_dropped'
+          : 'contract_closed_dispute_unresolved';
     return role === 'merchant' ? (`${base}_merchant` as ContractClosedNotificationKey) : base;
   }
   return 'contract_closed';

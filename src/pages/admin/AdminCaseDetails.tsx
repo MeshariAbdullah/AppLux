@@ -32,6 +32,7 @@ import { ClaimRentalEndCard, ClaimStepCard } from '@/components/dispute/ClaimSte
 import {
   adminDismissDisputeCase,
   fetchContractById,
+  fetchContractDisputeHold,
   fetchDisputeCase,
   fetchMerchant,
   fetchProfile,
@@ -43,6 +44,7 @@ import {
   listDisputeProposals,
   listInvoiceItems,
   useSupabaseAuth,
+  type ContractDisputeHoldRow,
   type DamageCaseRow,
   type DisputeEventRow,
   type DisputeEvidenceItem,
@@ -82,6 +84,8 @@ type Bundle = {
   events: DisputeEventRow[];
   evidence: DisputeEvidenceItem[];
   receiptUrls: string[];
+  /** 20260502132200 — the held amount after the rental ended in dispute. */
+  hold: ContractDisputeHoldRow | null;
 };
 
 export default function AdminCaseDetails() {
@@ -153,6 +157,10 @@ function AdminCaseDetailsInner({
         await Promise.all(photos.map((p) => getReceiptPhotoUrl(p.storage_path)))
       ).filter((u): u is string => Boolean(u));
     }
+    const hold =
+      contract && contract.closure_reason === 'dispute_unresolved'
+        ? await fetchContractDisputeHold(contract.id).catch(() => null)
+        : null;
     return {
       kase,
       contract,
@@ -163,6 +171,7 @@ function AdminCaseDetailsInner({
       events,
       evidence,
       receiptUrls,
+      hold,
     };
   }, [configured, id]);
 
@@ -224,7 +233,7 @@ function AdminCaseDetailsInner({
     );
   }
 
-  const { kase, contract, merchant, customerName, itemName, proposals, events, evidence, receiptUrls } = bundle;
+  const { kase, contract, merchant, customerName, itemName, proposals, events, evidence, receiptUrls, hold } = bundle;
   // Settlement ceiling = the original item value on this case's
   // contract (server mirrors this rule in the RPCs — P0213).
   const settlementCap = contract
@@ -471,7 +480,7 @@ function AdminCaseDetailsInner({
               t={t}
               viewer="admin"
               closureReason={contract.closure_reason}
-              hold={null}
+              hold={hold}
               formatCurrency={formatCurrency}
             />
           )}
@@ -799,8 +808,17 @@ function LendMediationCard({
               <span className="text-[12.5px] font-semibold text-ink-900">
                 {t('admin.disputes.mediation.submitted')}
               </span>
-              <span className="text-[11px] text-ink-400 num">
-                {formatDate(lendProposal.created_at)}
+              {/* 20260502132200 — the proposal's state, a lapse included */}
+              <span className="flex items-center gap-2">
+                <span data-testid="lend-proposal-record-status">
+                  <StatusChip
+                    size="sm"
+                    dot={false}
+                    tone={lendProposal.status === 'accepted' ? 'success' : lendProposal.status === 'pending' ? 'warn' : 'neutral'}
+                    label={t(`disputes.settlement.status.${lendProposal.status}`)}
+                  />
+                </span>
+                <span className="text-[11px] text-ink-400 num">{formatDate(lendProposal.created_at)}</span>
               </span>
             </div>
             <div className="pt-0.5">

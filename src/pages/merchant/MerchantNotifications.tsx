@@ -10,7 +10,14 @@ import {
   contractClosedDisputeAmounts,
   contractClosedNotificationKey,
 } from '@/lib/pendingContractWorkflows';
-import { disputeReminderCopyKey, movedToLendCopyKey } from '@/lib/disputeDeadline';
+import {
+  disputeHoldNotificationContract,
+  disputeHoldNotificationKey,
+  disputeHoldNotificationVars,
+  disputeReminderCopyKey,
+  movedToLendCopyKey,
+} from '@/lib/disputeDeadline';
+import { formatValidUntil } from '@/lib/offerExpiry';
 import {
   RETURN_NOTIFICATION_TYPES,
   merchantReturnNotificationTarget,
@@ -45,7 +52,7 @@ import {
 
 export default function MerchantNotifications() {
   const t = useT();
-  const { formatDate, locale } = useI18n();
+  const { formatDate, formatCurrency, locale } = useI18n();
   const navigate = useNavigate();
   const { configured, session } = useSupabaseAuth();
   const uid = session?.user?.id ?? null;
@@ -129,7 +136,10 @@ export default function MerchantNotifications() {
           ? disputeReminderCopyKey(n.metadata, 'merchant')
           : (n.type as string) === 'dispute_moved_to_lend'
             ? movedToLendCopyKey(n.metadata)
-            : // A return declaration / reminder / final warning is worded by the
+            : // 20260502132200 — the claim dropped; a held amount; a request.
+              (n.type as string).startsWith('dispute_hold_') || (n.type as string) === 'dispute_claim_dropped'
+              ? disputeHoldNotificationKey(n.type as string, n.metadata, 'merchant')
+              : // A return declaration / reminder / final warning is worded by the
           // rule in force when it was written (before 20260502131900: review
           // queue, no automatic closure).
           returnNotificationCopyKey(n.type as string, n.created_at);
@@ -149,6 +159,12 @@ export default function MerchantNotifications() {
     // customer route.
     if (n.case_id) {
       navigate(`/merchant/damages/${n.case_id}`);
+      return;
+    }
+    // A held amount (released / a request): the rental's page.
+    const holdContract = disputeHoldNotificationContract(n.type as string, n.metadata);
+    if (holdContract) {
+      navigate(`/merchant/rentals/${holdContract}`);
       return;
     }
     // A rental closed by the end of its claim: that claim.
@@ -235,6 +251,7 @@ export default function MerchantNotifications() {
                     <span className="mt-0.5 block text-[12.5px] text-ink-500 leading-relaxed">
                       {t(`notifications.${copyKey(n)}.body`, {
                         merchantName: merchantName(n),
+                        ...disputeHoldNotificationVars(n.metadata, formatCurrency, (iso) => formatValidUntil(iso, locale) ?? formatDate(iso)),
                       })}
                     </span>
                     <span className="mt-1 block text-[11px] text-ink-400 num">

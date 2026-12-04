@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Header, Screen } from '@/components/layout';
 import { ClosureRequestPanel } from '@/components/rental/ClosureRequestPanel';
+import { DisputeHoldPanel } from '@/components/dispute/DisputeHoldPanel';
+import { holdBasisOf } from '@/lib/disputeDeadline';
 import { PendingWorkflowPanel } from '@/components/rental/PendingWorkflowPanel';
 import { activationDeadline, derivePendingPhase } from '@/lib/pendingContractWorkflows';
 import {
@@ -140,6 +142,14 @@ export default function ContractTracking() {
   const exportingRef = useRef(false);
   // Which contract id already produced a missing-reference diagnostic.
   const missingRefLoggedFor = useRef<string | null>(null);
+  // 20260502132200 — the rental whose held amount the panel below may
+  // release; re-read after a release or a request.
+  const holdContractId = useRef<string | null>(null);
+  const reloadHold = async () => {
+    const cid = holdContractId.current;
+    if (!cid) return;
+    setDisputeHold(await fetchContractDisputeHold(cid).catch(() => null));
+  };
 
   useEffect(() => {
     if (!configured || !id) {
@@ -178,6 +188,7 @@ export default function ContractTracking() {
           ? fetchContractDisputeHold(row.id).catch(() => null)
           : Promise.resolve(null),
       ]);
+      holdContractId.current = row.closure_reason === 'dispute_unresolved' ? row.id : null;
       if (cancelled) return;
       setDisputeCase(caseRow);
       setDisputeHold(holdRow);
@@ -604,27 +615,40 @@ export default function ContractTracking() {
               claim: by agreement, or "ended in dispute" with the amount
               that stays held from the customer's eligibility. */}
           {contract.status === 'ended' &&
-            (contract.closureReason === 'dispute_settled' || contract.closureReason === 'dispute_unresolved') && (
+            (contract.closureReason === 'dispute_settled' ||
+              contract.closureReason === 'dispute_unresolved' ||
+              contract.closureReason === 'claim_dropped') && (
             <div
               className="rounded-xl2 bg-canvas-100 ring-1 ring-canvas-200 p-4 space-y-2"
               data-testid="contract-claim-end"
-              data-end={contract.closureReason === 'dispute_settled' ? 'settled' : 'unresolved'}
+              data-end={
+                contract.closureReason === 'dispute_settled'
+                  ? 'settled'
+                  : contract.closureReason === 'claim_dropped'
+                    ? 'dropped'
+                    : 'unresolved'
+              }
             >
               <div className="text-[13px] font-semibold text-ink-900 leading-tight" data-testid="contract-claim-end-title">
                 {t(
                   contract.closureReason === 'dispute_settled'
                     ? 'track.contract.claimEnd.settled.title'
-                    : 'track.contract.claimEnd.unresolved.title',
+                    : contract.closureReason === 'claim_dropped'
+                      ? 'track.contract.claimEnd.dropped.title'
+                      : 'track.contract.claimEnd.unresolved.title',
                 )}
               </div>
               <p className="text-[12px] text-ink-600 leading-relaxed" data-testid="contract-claim-end-body">
                 {contract.closureReason === 'dispute_settled'
                   ? t('track.contract.claimEnd.settled.body', { caseNumber: disputeCase?.case_number ?? '' })
+                  : contract.closureReason === 'claim_dropped'
+                    ? t('track.contract.claimEnd.dropped.body', { caseNumber: disputeCase?.case_number ?? '' })
                   : disputeHold && Number(disputeHold.held_amount) > 0
-                    ? t('track.contract.claimEnd.unresolved.body', {
+                    ? t(disputeHold.released_at ? 'track.contract.claimEnd.unresolved.bodyReleased' : 'track.contract.claimEnd.unresolved.body', {
                         caseNumber: disputeCase?.case_number ?? '',
                         held: formatCurrency(Number(disputeHold.held_amount)),
                         released: formatCurrency(Number(disputeHold.released_amount)),
+                        basis: t(`disputes.holdBasis.${holdBasisOf(disputeHold)}`),
                       })
                     : disputeHold
                       ? t('track.contract.claimEnd.unresolved.bodyNoHold', { caseNumber: disputeCase?.case_number ?? '' })
@@ -642,6 +666,20 @@ export default function ContractTracking() {
                 </Button>
               )}
             </div>
+          )}
+          {/* 20260502132200 — the held amount: its release (never
+              automatic) and the requests to update the dispute. */}
+          {contract.status === 'ended' && contract.closureReason === 'dispute_unresolved' && disputeHold && Number(disputeHold.held_amount) > 0 && (
+            <DisputeHoldPanel
+              t={t}
+              locale={locale}
+              viewer="customer"
+              contractId={disputeHold.contract_id}
+              hold={disputeHold}
+              formatCurrency={formatCurrency}
+              formatDate={formatDate}
+              onChanged={reloadHold}
+            />
           )}
           {disputeCase && contract.closureVia !== 'dispute' && (
             <div className="rounded-xl2 bg-lavender-50 ring-1 ring-lavender-200 p-4 space-y-3">

@@ -48,6 +48,10 @@ export function ContractStatusChip({
   if (status === 'ended' && closureReason === 'dispute_settled') {
     return <StatusChip tone="neutral" label={t('status.contract.closedBySettlement')} />;
   }
+  // 20260502132200 — the claim dropped: closed, everything released.
+  if (status === 'ended' && closureReason === 'claim_dropped') {
+    return <StatusChip tone="neutral" label={t('status.contract.claimDropped')} />;
+  }
   return <StatusChip tone={contractTone[status]} label={t(`status.contract.${status}`)} />;
 }
 
@@ -66,6 +70,7 @@ const historyTone: Record<HistoryStatus, StatusTone> = {
   closed: 'neutral',
   cancelled: 'danger',
   disputed: 'neutral',
+  dropped: 'neutral',
 };
 export function HistoryStatusChip({ status }: { status: HistoryStatus }) {
   const t = useT();

@@ -49,7 +49,10 @@ export async function fetchContractDamageCase(
     .from('damage_cases')
     .select('*')
     .eq('contract_id', contractId)
-    .neq('status', 'dismissed')
+    // 20260502132200 — a claim that DROPPED (the merchant did not answer
+    // Lend's proposal) is stored 'dismissed' but closed its rental: it
+    // stays the rental's case. A dismissal by Lend is still ignored.
+    .or('status.neq.dismissed,dispute_outcome.eq.claim_dropped')
     .order('raised_at', { ascending: false })
     .limit(1)
     .maybeSingle();

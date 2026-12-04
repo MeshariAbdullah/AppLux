@@ -13,7 +13,7 @@ import {
   useSupabaseAuth,
   type EligibilityBreakdown,
 } from '@/lib/supabase';
-import { heldTotal, unreleasedHolds } from '@/lib/disputeDeadline';
+import { heldTotal, holdBasisOf, unreleasedHolds } from '@/lib/disputeDeadline';
 
 // =====================================================================
 // Eligibility — LIGHTWEIGHT summary page (replaces the "coming soon"
@@ -60,7 +60,7 @@ export default function Eligibility() {
   // 20260502132100 — amounts held after a rental ended in dispute. They
   // are PART of the used amount (never subtracted again): one line of
   // their own, with the rentals they come from.
-  const [holds, setHolds] = useState<{ contractId: string; number: string | null; held: number }[]>([]);
+  const [holds, setHolds] = useState<{ contractId: string; number: string | null; held: number; basis: 'claim_amount' | 'lend_proposal' }[]>([]);
   useEffect(() => {
     if (!configured || !uid) return;
     let cancelled = false;
@@ -72,6 +72,8 @@ export default function Eligibility() {
             contractId: r.contract_id,
             number: (await fetchContractById(r.contract_id).catch(() => null))?.contract_number ?? null,
             held: Number(r.held_amount),
+            // 20260502132200 — the claim amount, or Lend's proposal's amount
+            basis: holdBasisOf(r),
           })),
         );
         if (!cancelled) setHolds(withNumbers);
@@ -246,6 +248,9 @@ export default function Eligibility() {
                       {t('eligibility.disputeHold.contract', { number: h.number ?? '—' })}
                       {' · '}
                       <span className="num" dir="ltr">{fmtCurrency(h.held)}</span>
+                      <span className="font-normal text-ink-500" data-testid="eligibility-dispute-hold-basis">
+                        {' '}({t(`disputes.holdBasis.${h.basis}`)})
+                      </span>
                     </Link>
                   ))}
                 </div>

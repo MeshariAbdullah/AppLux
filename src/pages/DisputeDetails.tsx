@@ -31,7 +31,7 @@ import { logEvent } from '@/lib/observability/log';
 import { translateError, withSupportId } from '@/lib/errors';
 import { useI18n, useT } from '@/lib/i18n';
 import { customerDeadlineState } from '@/lib/disputeDeadline';
-import { ClaimEndRules, ClaimRentalEndCard, ClaimStepCard, prospectiveHeld } from '@/components/dispute/ClaimStepCard';
+import { ClaimEndRules, ClaimRentalEndCard, ClaimStepCard, LendProposalRecord, prospectiveHeld } from '@/components/dispute/ClaimStepCard';
 import { caseDescriptionDisplay } from '@/lib/disputeEventLabel';
 import { formatValidUntil } from '@/lib/offerExpiry';
 import { prepareEvidenceImage, PrepareImageError } from '@/lib/image/prepareEvidenceImage';
@@ -238,7 +238,7 @@ export default function DisputeDetails() {
 
   const phaseTone: StatusTone =
     kase.dispute_phase === 'resolved'
-      ? kase.dispute_outcome === 'unresolved'
+      ? kase.dispute_outcome === 'unresolved' || kase.dispute_outcome === 'claim_dropped'
         ? 'neutral'
         : 'success'
       : kase.dispute_phase === 'awaiting_customer'
@@ -489,6 +489,12 @@ export default function DisputeDetails() {
               }
               busy={busy}
             />
+          )}
+
+          {/* 20260502132200 — Lend's proposal stays visible after the end,
+              with each party's answer and its state (lapsed included). */}
+          {kase.dispute_phase === 'resolved' && lendProposal && (
+            <LendProposalRecord t={t} proposal={lendProposal} formatCurrency={formatCurrency} formatDate={formatDate} />
           )}
 
           {/* 20260502132100 — the end of the claim settles the rental. */}
@@ -1136,11 +1142,18 @@ function LendPanel({
           </div>
 
           {myResponse ? (
-            <div className="rounded-xl2 bg-canvas-100 hairline px-3.5 py-2.5 text-[12.5px] text-ink-700 space-y-1">
+            <div
+              className="rounded-xl2 bg-canvas-100 hairline px-3.5 py-2.5 text-[12.5px] text-ink-700 space-y-1"
+              data-testid="lend-my-answer"
+            >
               <div className="font-semibold">
                 {t(`disputes.lend.yourResponse.${myResponse.accepted ? 'accepted' : 'rejected'}`)}
               </div>
-              <div className="text-ink-500">{t('disputes.lend.waitingOther')}</div>
+              {/* 20260502132200 — the claim stays open: the merchant's
+                  answer decides its end. */}
+              <div className="text-ink-500">
+                {t(`disputes.lend.waitingMerchant.${myResponse.accepted ? 'accepted' : 'rejected'}`)}
+              </div>
             </div>
           ) : (
             <div className="space-y-2.5">
@@ -1168,7 +1181,7 @@ function LendPanel({
                   onRespond(false);
                 }}
                 title={t('disputes.lend.rejectSheet.title')}
-                description={t('disputes.lend.rejectSheet.body')}
+                description={t('disputes.lend.rejectSheet.bodyCustomer')}
                 confirmLabel={t('disputes.lend.rejectSheet.confirm')}
                 cancelLabel={t('disputes.lend.rejectSheet.cancel')}
                 icon={<GavelIcon size={18} />}

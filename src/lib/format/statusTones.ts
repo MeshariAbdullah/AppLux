@@ -111,6 +111,7 @@ export function rentalStatusLabelKey(rental: {
     | 'not_handed_over'
     | 'dispute_settled'
     | 'dispute_unresolved'
+    | 'claim_dropped'
     | null;
   closureVia?: 'merchant' | 'mutual' | 'auto' | 'admin' | 'dispute' | null;
 }): string {
@@ -134,6 +135,10 @@ export function rentalStatusLabelKey(rental: {
   }
   if (rental.closureReason === 'dispute_settled') {
     return 'merchant.rentals.status.closed-by-settlement';
+  }
+  // 20260502132200 — the claim dropped for want of the merchant's answer.
+  if (rental.closureReason === 'claim_dropped') {
+    return 'merchant.rentals.status.claim-dropped';
   }
   if (rental.closureReason === 'returned' || rental.closureReason === 'returned_early') {
     return 'merchant.rentals.status.returned';

@@ -30,13 +30,14 @@ import { cn } from '@/lib/cn';
 import { logEvent } from '@/lib/observability/log';
 import { translateError, withSupportId } from '@/lib/errors';
 import { useI18n, useT } from '@/lib/i18n';
-import { ClaimEndRules, ClaimRentalEndCard, ClaimStepCard, prospectiveHeld } from '@/components/dispute/ClaimStepCard';
+import { ClaimEndRules, ClaimRentalEndCard, ClaimStepCard, LendProposalRecord, prospectiveHeld } from '@/components/dispute/ClaimStepCard';
 import { caseDescriptionDisplay, disputeEventLabel } from '@/lib/disputeEventLabel';
 import { useSensitiveFlow } from '@/lib/session/flowGuard';
 import { useStore } from '@/lib/store';
 import { exportDisputeFilePdf } from '@/lib/pdf/disputeFilePdf';
 import {
   fetchContractById,
+  fetchContractDisputeHold,
   fetchDisputeCase,
   fetchProfile,
   getReceiptPhotoUrl,
@@ -49,6 +50,7 @@ import {
   respondToSettlementProposal,
   submitSettlementProposal,
   useSupabaseAuth,
+  type ContractDisputeHoldRow,
   type DamageCaseRow,
   type DisputeEventRow,
   type DisputeEvidenceItem,
@@ -78,6 +80,8 @@ type Bundle = {
   events: DisputeEventRow[];
   evidence: DisputeEvidenceItem[];
   receiptUrls: string[];
+  /** 20260502132200 — the held amount (its basis) after the rental ended in dispute. */
+  hold: ContractDisputeHoldRow | null;
 };
 
 const TIMELINE_STEPS = ['submitted', 'awaiting', 'direct', 'lend', 'outcome'] as const;
@@ -163,6 +167,10 @@ export default function MerchantDamageDetails() {
         await Promise.all(photos.map((p) => getReceiptPhotoUrl(p.storage_path)))
       ).filter((u): u is string => Boolean(u));
     }
+    const hold =
+      contract && contract.closure_reason === 'dispute_unresolved'
+        ? await fetchContractDisputeHold(contract.id).catch(() => null)
+        : null;
     return {
       kase,
       contract,
@@ -172,6 +180,7 @@ export default function MerchantDamageDetails() {
       events,
       evidence,
       receiptUrls,
+      hold,
     };
   }, [configured, id]);
 
@@ -277,7 +286,7 @@ export default function MerchantDamageDetails() {
     );
   }
 
-  const { kase, contract, customerName, itemName, proposals, events, evidence, receiptUrls } = bundle;
+  const { kase, contract, customerName, itemName, proposals, events, evidence, receiptUrls, hold } = bundle;
   // Settlement ceiling = the original item value on this case's
   // contract (server mirrors this rule in the RPCs — P0213). The
   // total_amount fallback matches the pre-120500 legacy convention.
@@ -572,13 +581,18 @@ export default function MerchantDamageDetails() {
             />
           )}
 
+          {/* 20260502132200 — Lend's proposal stays visible after the end. */}
+          {kase.dispute_phase === 'resolved' && lendProposal && (
+            <LendProposalRecord t={t} proposal={lendProposal} formatCurrency={formatCurrency} formatDate={formatDate} />
+          )}
+
           {/* 20260502132100 — the end of the claim settles the rental. */}
           {kase.dispute_phase === 'resolved' && contract?.closure_via === 'dispute' && (
             <ClaimRentalEndCard
               t={t}
               viewer="merchant"
               closureReason={contract.closure_reason}
-              hold={null}
+              hold={hold}
               formatCurrency={formatCurrency}
             />
           )}
@@ -980,11 +994,16 @@ function LendPanel({
           )}
 
           {myResponse ? (
-            <div className="rounded-xl2 bg-canvas-100 hairline px-3.5 py-2.5 text-[12.5px] text-ink-700 space-y-1">
+            <div
+              className="rounded-xl2 bg-canvas-100 hairline px-3.5 py-2.5 text-[12.5px] text-ink-700 space-y-1"
+              data-testid="lend-my-answer"
+            >
               <div className="font-semibold">
                 {t(`disputes.lend.yourResponse.${myResponse.accepted ? 'accepted' : 'rejected'}`)}
               </div>
-              <div className="text-ink-500">{t('disputes.lend.waitingOther')}</div>
+              {/* 20260502132200 — while the claim is open the merchant's
+                  answer was an acceptance; the customer is awaited. */}
+              <div className="text-ink-500">{t('disputes.lend.waitingCustomerAfterAccept')}</div>
             </div>
           ) : (
             <div className="space-y-2.5">
@@ -1012,7 +1031,7 @@ function LendPanel({
                   onRespond(false);
                 }}
                 title={t('disputes.lend.rejectSheet.title')}
-                description={t('disputes.lend.rejectSheet.body')}
+                description={t('disputes.lend.rejectSheet.bodyMerchant')}
                 confirmLabel={t('disputes.lend.rejectSheet.confirm')}
                 cancelLabel={t('disputes.lend.rejectSheet.cancel')}
                 icon={<GavelIcon size={18} />}

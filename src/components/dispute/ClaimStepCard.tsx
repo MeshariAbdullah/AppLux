@@ -1,9 +1,11 @@
 import { ClockIcon, InfoIcon } from '@/components/icons';
-import { Card } from '@/components/ui';
+import { Card, SectionHeader, StatusChip, type StatusTone } from '@/components/ui';
 import { cn } from '@/lib/cn';
 import {
   claimStepInfo,
   claimStepTextKey,
+  contractEndedByClaim,
+  holdBasisOf,
   type ClaimStepCaseLike,
   type ClaimStepProposalLike,
 } from '@/lib/disputeDeadline';
@@ -99,6 +101,10 @@ export function ClaimEndRules({
         <li data-testid="claim-end-no-agreement">
           {t(`disputes.endRules.${viewer}.noAgreement`, { amount: heldAmountLabel })}
         </li>
+        {/* 20260502132200 — the merchant's silence on Lend's proposal drops
+            the claim; a held amount is never released automatically. */}
+        <li data-testid="claim-end-dropped">{t(`disputes.endRules.${viewer}.dropped`)}</li>
+        <li data-testid="claim-end-release">{t(`disputes.endRules.${viewer}.release`)}</li>
       </ul>
     </Card>
   );
@@ -118,21 +124,35 @@ export function ClaimRentalEndCard({
   t: T;
   viewer: 'customer' | 'merchant' | 'admin';
   closureReason: string | null | undefined;
-  hold: { held_amount: number | string; released_amount: number | string } | null;
+  hold: {
+    held_amount: number | string;
+    released_amount: number | string;
+    hold_basis?: string | null;
+    released_at?: string | null;
+    released_by_party?: string | null;
+  } | null;
   formatCurrency: (n: number) => string;
 }) {
-  const end =
-    closureReason === 'dispute_unresolved' ? 'unresolved' : closureReason === 'dispute_settled' ? 'settled' : null;
+  const end = contractEndedByClaim(closureReason);
   if (!end) return null;
+  // 20260502132200 — what is held: the claim amount, or Lend's amount
+  const basis = t(`disputes.holdBasis.${holdBasisOf(hold)}`);
   let body: string;
-  if (end === 'settled') body = t(`disputes.rentalEnd.settled.${viewer}`);
-  else if (viewer !== 'customer') body = t(`disputes.rentalEnd.unresolved.${viewer}`);
+  if (end === 'settled' || end === 'dropped') body = t(`disputes.rentalEnd.${end}.${viewer}`);
+  else if (viewer !== 'customer') body = t(`disputes.rentalEnd.unresolved.${viewer}`, { basis });
   else if (hold && Number(hold.held_amount) > 0)
     body = t('disputes.rentalEnd.unresolved.customer', {
       held: formatCurrency(Number(hold.held_amount)),
       released: formatCurrency(Number(hold.released_amount)),
+      basis,
     });
   else body = t('disputes.rentalEnd.unresolved.customerNoHold');
+  const releasedNote =
+    end === 'unresolved' && hold && hold.released_at
+      ? t(`disputes.rentalEnd.released.${hold.released_by_party === 'lend' ? 'lend' : 'merchant'}`, {
+          held: formatCurrency(Number(hold.held_amount)),
+        })
+      : null;
   return (
     <Card padded className="space-y-1.5" data-testid="claim-rental-end" data-end={end}>
       <div className="text-[13.5px] font-semibold text-ink-900" data-testid="claim-rental-end-title">
@@ -141,6 +161,66 @@ export function ClaimRentalEndCard({
       <p className="text-[12.5px] text-ink-600 leading-relaxed" data-testid="claim-rental-end-body">
         {body}
       </p>
+      {releasedNote && (
+        <p className="text-[12.5px] text-success-700 leading-relaxed" data-testid="claim-rental-end-released">
+          {releasedNote}
+        </p>
+      )}
+    </Card>
+  );
+}
+
+/** 20260502132200 — Lend's proposal as a record, once the claim ended:
+ *  the amount, the date, each party's answer and the proposal's state
+ *  (accepted / rejected / lapsed without an answer). */
+export function LendProposalRecord({
+  t,
+  proposal,
+  formatCurrency,
+  formatDate,
+}: {
+  t: T;
+  proposal: {
+    amount: number | string;
+    note?: string | null;
+    status: string;
+    created_at: string;
+    dispute_proposal_responses?: { party: string; accepted: boolean }[] | null;
+  };
+  formatCurrency: (n: number) => string;
+  formatDate: (d: string) => string;
+}) {
+  const tone: StatusTone = proposal.status === 'accepted' ? 'success' : proposal.status === 'pending' ? 'warn' : 'neutral';
+  const answer = (party: 'customer' | 'merchant') => {
+    const r = (proposal.dispute_proposal_responses ?? []).find((x) => x.party === party);
+    return t(`disputes.lend.record.answer.${r ? (r.accepted ? 'accepted' : 'rejected') : 'none'}`);
+  };
+  return (
+    <Card padded className="space-y-2.5" data-testid="lend-proposal-record" data-status={proposal.status}>
+      <SectionHeader title={t('disputes.lend.record.title')} className="mb-0" />
+      <div className="rounded-xl2 bg-lavender-50 ring-1 ring-lavender-200 p-3.5 space-y-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-[12.5px] font-semibold text-lavender-800">{t('disputes.lend.proposalTitle')}</span>
+          <span data-testid="lend-proposal-record-status">
+            <StatusChip size="sm" tone={tone} dot={false} label={t(`disputes.settlement.status.${proposal.status}`)} />
+          </span>
+        </div>
+        <div className="text-[17px] font-bold text-ink-900 num leading-tight" dir="ltr">
+          {formatCurrency(Number(proposal.amount))}
+        </div>
+        {proposal.note && <p className="text-[12px] text-ink-600 leading-relaxed">{proposal.note}</p>}
+        <div className="text-[11px] text-ink-400 num">
+          {t('disputes.lend.proposedAt')} · {formatDate(proposal.created_at)}
+        </div>
+      </div>
+      <div className="space-y-1 text-[12.5px] text-ink-700" data-testid="lend-proposal-record-answers">
+        <div>
+          {t('disputes.lend.record.customer')}: <span className="font-semibold">{answer('customer')}</span>
+        </div>
+        <div>
+          {t('disputes.lend.record.merchant')}: <span className="font-semibold">{answer('merchant')}</span>
+        </div>
+      </div>
     </Card>
   );
 }

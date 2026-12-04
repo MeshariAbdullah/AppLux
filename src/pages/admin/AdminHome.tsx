@@ -38,6 +38,7 @@ import {
   ChartIcon,
   ChevronIcon,
   ClockIcon,
+  DocIcon,
   GavelIcon,
   HistoryIcon,
   InfoIcon,
@@ -262,6 +263,14 @@ export default function AdminHome() {
       to: '/admin/cases',
       tone: 'bg-danger-50 text-danger-600 ring-danger-500/20',
       count: openCases.length,
+    },
+    // 20260502132200 — requests to update a dispute (held amounts)
+    {
+      title: t('admin.home.modules.holdRequests'),
+      desc: t('admin.home.modules.holdRequestsDesc'),
+      icon: <DocIcon size={18} />,
+      to: '/admin/hold-requests',
+      tone: 'bg-lavender-50 text-lavender-700 ring-lavender-200',
     },
     {
       title: t('admin.home.modules.pendingContracts'),

@@ -63,7 +63,7 @@ export type ClaimStepProposalLike = {
   kind: string;
   status: string;
   proposed_by_party: string;
-  dispute_proposal_responses?: { party: string }[] | null;
+  dispute_proposal_responses?: { party: string; accepted?: boolean | null }[] | null;
 };
 
 export type ClaimStepCaseLike = DeadlineCaseLike & {
@@ -80,6 +80,9 @@ export type ClaimStepInfo = {
   deadline: string | null;
   /** The deadline passed and the job has not taken the step yet. */
   overdue: boolean;
+  /** Lend's proposal only (20260502132200): the answers already given —
+   *  the merchant's answer decides the end. */
+  lendAnswers?: { customer: boolean | null; merchant: boolean | null };
 };
 
 function validIso(v: string | null | undefined): string | null {
@@ -114,9 +117,17 @@ export function claimStepInfo(
   if (kase.dispute_phase === 'lend_mediation') {
     const pending = proposals.find((p) => p.kind === 'lend' && p.status === 'pending');
     if (!pending) return done(null, 'lend_preparing', 'lend');
-    const answered = new Set((pending.dispute_proposal_responses ?? []).map((r) => r.party));
+    const responses = pending.dispute_proposal_responses ?? [];
+    const answered = new Set(responses.map((r) => r.party));
     const awaited = (['customer', 'merchant'] as ClaimParty[]).filter((p) => !answered.has(p));
-    return done(validIso(kase.step_deadline_at), 'lend_proposal', awaited);
+    const answerOf = (party: ClaimParty): boolean | null => {
+      const r = responses.find((x) => x.party === party);
+      return r ? r.accepted !== false : null;
+    };
+    return {
+      ...done(validIso(kase.step_deadline_at), 'lend_proposal', awaited),
+      lendAnswers: { customer: answerOf('customer'), merchant: answerOf('merchant') },
+    };
   }
   return null;
 }
@@ -145,6 +156,27 @@ export function claimStepTextKey(
   }
   const stance = claimStepStance(info, viewer);
   if (info.step === 'lend_preparing') return `disputes.steps.${viewer}.lend_preparing`;
+  // 20260502132200 — at Lend's proposal the merchant's answer decides the
+  // end; the text follows the answers already given.
+  if (info.step === 'lend_proposal' && info.lendAnswers) {
+    const { customer, merchant } = info.lendAnswers;
+    if (viewer === 'customer') {
+      if (customer === null) {
+        return merchant === true
+          ? 'disputes.steps.customer.lend_proposal_you_merchant_accepted'
+          : 'disputes.steps.customer.lend_proposal_you';
+      }
+      return customer
+        ? 'disputes.steps.customer.lend_proposal_other_accepted'
+        : 'disputes.steps.customer.lend_proposal_other_rejected';
+    }
+    if (merchant === null) {
+      if (customer === true) return 'disputes.steps.merchant.lend_proposal_you_customer_accepted';
+      if (customer === false) return 'disputes.steps.merchant.lend_proposal_you_customer_rejected';
+      return 'disputes.steps.merchant.lend_proposal_you';
+    }
+    return 'disputes.steps.merchant.lend_proposal_other';
+  }
   if (info.step === 'customer_response') return `disputes.steps.${viewer}.customer_response`;
   if (info.step === 'direct_proposal') return `disputes.steps.${viewer}.direct_proposal`;
   // direct_response / lend_proposal: mine to answer, or the other party's
@@ -182,7 +214,7 @@ export function movedToLendCopyKey(metadata: unknown): string {
  *  'settled' (agreement — the customer's amount fully released),
  *  'unresolved' (no agreement — "ended in dispute", the claim amount
  *  stays held), or null (not ended by a claim). */
-export type ClaimEnd = 'settled' | 'unresolved';
+export type ClaimEnd = 'settled' | 'unresolved' | 'dropped';
 
 export function contractEndedByClaim(
   closureReason: string | null | undefined,
@@ -190,6 +222,9 @@ export function contractEndedByClaim(
 ): ClaimEnd | null {
   if (closureReason === 'dispute_unresolved') return 'unresolved';
   if (closureReason === 'dispute_settled') return 'settled';
+  // 20260502132200 — the merchant did not answer Lend's proposal in time:
+  // the claim dropped, the rental closed, everything released.
+  if (closureReason === 'claim_dropped') return 'dropped';
   // a reason is always written with via 'dispute'; a row that says
   // 'dispute' without one of the two reasons is not interpreted
   void closureVia;
@@ -220,4 +255,77 @@ export function prospectiveHeld(claimAmount: unknown, itemValue: unknown): numbe
   const claim = Math.max(0, Number(claimAmount) || 0);
   const item = Number(itemValue);
   return Number.isFinite(item) && item > 0 ? Math.min(claim, item) : claim;
+}
+
+// =====================================================================
+// 20260502132200 — what is held, and how a held amount is released.
+// =====================================================================
+
+/** The basis of a held amount: the claim amount (the merchant refused
+ *  Lend's proposal, or an earlier rule), or the amount of Lend's
+ *  proposal the merchant accepted. Rows from before the migration have
+ *  no basis: they hold the claim amount. */
+export type HoldBasis = 'claim_amount' | 'lend_proposal';
+
+export function holdBasisOf(row: { hold_basis?: string | null } | null | undefined): HoldBasis {
+  return row?.hold_basis === 'lend_proposal' ? 'lend_proposal' : 'claim_amount';
+}
+
+/** Whether a held amount is still held (not released). */
+export function holdIsHeld(row: { held_amount: number | string; released_at?: string | null } | null | undefined): boolean {
+  return Boolean(row) && row!.released_at == null && Number(row!.held_amount) > 0;
+}
+
+/** The request of a rental that is still with Lend or the other party, if any. */
+export function openHoldRequest<T extends { status: string }>(requests: T[]): T | null {
+  return requests.find((r) => r.status === 'pending_review' || r.status === 'awaiting_response') ?? null;
+}
+
+/** A 'dispute_hold_*' notification's copy key per party and metadata. */
+export function disputeHoldNotificationKey(type: string, metadata: unknown, role: ClaimParty): string {
+  const m = metadata && typeof metadata === 'object' ? (metadata as Record<string, unknown>) : {};
+  if (type === 'dispute_hold_released') {
+    const by = m.released_by === 'lend' ? 'lend' : 'merchant';
+    return `dispute_hold_released_${by}${role === 'merchant' ? '_merchant' : ''}`;
+  }
+  if (type === 'dispute_hold_request_forwarded') {
+    return m.role === 'respond' ? 'dispute_hold_request_forwarded_respond' : 'dispute_hold_request_forwarded_informed';
+  }
+  if (type === 'dispute_hold_request_rejected') {
+    const mine = m.requested_by === role;
+    return mine ? 'dispute_hold_request_rejected_mine' : 'dispute_hold_request_rejected_other';
+  }
+  if (type === 'dispute_claim_dropped') {
+    return role === 'merchant' ? 'dispute_claim_dropped_merchant' : 'dispute_claim_dropped';
+  }
+  return type;
+}
+
+/** The notification types about a held amount (20260502132200): they
+ *  carry metadata.contract_id and open that rental's page. */
+export const DISPUTE_HOLD_NOTIFICATION_TYPES = [
+  'dispute_hold_released',
+  'dispute_hold_request_forwarded',
+  'dispute_hold_request_rejected',
+] as const;
+
+export function disputeHoldNotificationContract(type: string, metadata: unknown): string | null {
+  if (!(DISPUTE_HOLD_NOTIFICATION_TYPES as readonly string[]).includes(type)) return null;
+  const id = metadata && typeof metadata === 'object' ? (metadata as { contract_id?: unknown }).contract_id : null;
+  return typeof id === 'string' && /^[0-9a-f-]{36}$/i.test(id) ? id : null;
+}
+
+/** The values a held-amount notification's copy may name. */
+export function disputeHoldNotificationVars(
+  metadata: unknown,
+  formatCurrency: (n: number) => string,
+  formatDeadline: (iso: string) => string,
+): Record<string, string> {
+  const m = metadata && typeof metadata === 'object' ? (metadata as Record<string, unknown>) : {};
+  const amount = Number(m.amount);
+  return {
+    amount: Number.isFinite(amount) && amount > 0 ? formatCurrency(amount) : '',
+    reason: typeof m.reason === 'string' ? m.reason : '',
+    deadline: typeof m.deadline === 'string' ? formatDeadline(m.deadline) : '',
+  };
 }
