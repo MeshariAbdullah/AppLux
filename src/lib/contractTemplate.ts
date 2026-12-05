@@ -291,7 +291,7 @@ export function buildContractFromTemplate({
             id: 'note',
             title: { ar: 'سند الأمر', en: 'Promissory note' },
             body: {
-              ar: 'يُنشأ السند تلقائياً بعد الدفع، ويُوقَّع عبر نفاذ خارج التطبيق. يصبح ملزماً عند تأكيد Lend.',
+              ar: 'يُنشأ السند تلقائياً بعد الدفع، ويُوقَّع عبر نفاذ خارج التطبيق. يصبح ملزماً عند تأكيد ليند.',
               en: 'The promissory note is generated after payment and signed via Nafath outside the app. It becomes binding once Lend verifies.',
             },
           },

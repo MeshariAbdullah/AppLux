@@ -307,6 +307,7 @@ export const DISPUTE_HOLD_NOTIFICATION_TYPES = [
   'dispute_hold_released',
   'dispute_hold_request_forwarded',
   'dispute_hold_request_rejected',
+  'dispute_hold_request_reminder',
 ] as const;
 
 export function disputeHoldNotificationContract(type: string, metadata: unknown): string | null {

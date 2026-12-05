@@ -389,7 +389,11 @@ export type NotificationType =
   | 'dispute_claim_dropped'
   | 'dispute_hold_released'
   | 'dispute_hold_request_forwarded'
-  | 'dispute_hold_request_rejected';
+  | 'dispute_hold_request_rejected'
+  // 20260502132300 — one reminder 24 hours before the deadline of the
+  // answer to a request to update a dispute; metadata
+  // { contract_id, request_id, deadline, response_party }.
+  | 'dispute_hold_request_reminder';
 export type NotificationRow = {
   id: string;
   user_id: string;
@@ -584,6 +588,8 @@ export type DisputeHoldRequestRow = {
   forward_note: string | null;
   response_party: 'customer' | 'merchant' | null;
   response_deadline: string | null;
+  /** When the one reminder of the answer's deadline was sent (20260502132300). */
+  response_reminder_sent_at?: string | null;
   response_text: string | null;
   responded_at: string | null;
   response_lapsed_at: string | null;

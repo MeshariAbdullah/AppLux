@@ -958,6 +958,10 @@
       "title": "Your answer is needed on a request to update the dispute",
       "body": "Lend sent you the other party's request to update the dispute. You have until {deadline} to answer with your statement and documents; if you do not, the request returns to Lend to decide on what it has."
     },
+    "dispute_hold_request_reminder": {
+      "title": "Reminder: your answer to the request to update the dispute",
+      "body": "Less than 24 hours remain to answer the request Lend sent you, until {deadline}. If you do not answer, the request returns to Lend to decide on what it has."
+    },
     "dispute_hold_request_forwarded_informed": {
       "title": "Your request was sent to the other party",
       "body": "Lend sent your request to update the dispute to the other party, who may answer until {deadline}; it then returns to Lend to decide."
@@ -4046,6 +4050,7 @@
       "dispute_hold_released": "The held amount was released",
       "dispute_hold_request_submitted": "A request to update the dispute was filed with Lend",
       "dispute_hold_request_forwarded": "Lend sent the request to the other party for an answer",
+      "dispute_hold_request_reminder_sent": "A reminder of the answer's deadline was sent to the party the request awaits",
       "dispute_hold_request_answered": "The other party answered the request",
       "dispute_hold_request_rejected": "Lend refused the request to update the dispute",
       "dispute_hold_response_lapsed": "The answer period passed without an answer; the request returned to Lend"
@@ -4387,7 +4392,7 @@
     "status": {
       "pending_review": "With Lend for review.",
       "awaiting_response": {
-        "you": "Lend sent the request to you for an answer until {deadline}. If you do not answer, the request returns to Lend to decide on what it has.",
+        "you": "Lend sent the request to you for an answer until {deadline}. One reminder arrives 24 hours before the deadline. If you do not answer, the request returns to Lend to decide on what it has.",
         "other": "Sent to the other party for an answer until {deadline}; it then returns to Lend."
       },
       "released": "Lend released the amount. Reason: {reason}",
@@ -4409,7 +4414,7 @@
       },
       "lapsed": "The answer period passed without an answer; the request returned to Lend to decide on what it has.",
       "title": "Your answer to the request",
-      "intro": "Write your statement and attach any documents you have (optional) until {deadline}. If you do not answer, the request returns to Lend to decide on what it has.",
+      "intro": "Write your statement and attach any documents you have (optional) until {deadline}. One reminder arrives 24 hours before the deadline. If you do not answer, the request returns to Lend to decide on what it has.",
       "textLabel": "Your statement",
       "textPlaceholder": "What is your answer to the request?",
       "documentsLabel": "Documents (optional)",
