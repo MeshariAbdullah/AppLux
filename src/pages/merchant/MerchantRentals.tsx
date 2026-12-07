@@ -23,6 +23,9 @@ import {
 import { formatRentalEnd } from '@/lib/rentalEndInstant';
 import type { MerchantRental } from '@/lib/data';
 import { cn } from '@/lib/cn';
+import { OfferVerificationChip } from '@/components/merchant/OfferVerificationChip';
+import { useMerchantOfferVerification } from '@/lib/useMerchantOfferVerification';
+import type { MerchantOfferVerification } from '@/lib/identityVerification';
 
 // =====================================================================
 // Merchant rentals — design M12.
@@ -197,6 +200,11 @@ export default function MerchantRentals() {
   }, [configured, userId, myMerchant, contractRows, invoiceRows]);
 
   const merchantRentals = liveRentals ?? demoRentals;
+  // 20260502132400 — the offers waiting for (or refused by) the
+  // customer's identity verification: one batched call.
+  const offerVerification = useMerchantOfferVerification(
+    configured ? (liveReviewRows ?? []).map((r) => r.id) : [],
+  );
   const reviewRows: ReviewEntry[] = configured
     ? liveReviewRows ?? []
     : merchantApprovals.map((a) => ({
@@ -350,7 +358,13 @@ export default function MerchantRentals() {
           ) : (
             <ResponsiveGrid md={2}>
               {filteredReviews.map((r) => (
-                <ReviewCard key={r.id} entry={r} formatCurrency={formatCurrency} formatDate={formatDate} />
+                <ReviewCard
+                  key={r.id}
+                  entry={r}
+                  formatCurrency={formatCurrency}
+                  formatDate={formatDate}
+                  verification={offerVerification.get(r.id) ?? null}
+                />
               ))}
               {filteredRentals.map((r) => (
                 <RentalCard key={r.id} rental={r} />
@@ -405,10 +419,12 @@ function ReviewCard({
   entry,
   formatCurrency,
   formatDate,
+  verification,
 }: {
   entry: ReviewEntry;
   formatCurrency: (n: number) => string;
   formatDate: (d: string) => string;
+  verification: MerchantOfferVerification | null;
 }) {
   const t = useT();
   return (
@@ -421,12 +437,16 @@ function ReviewCard({
           <span className="text-[14px] font-bold text-ink-900 truncate">
             {entry.customerName}
           </span>
-          <StatusChip
-            size="sm"
-            tone="warn"
-            dot={false}
-            label={t('merchant.rentals.filterReview')}
-          />
+          {verification && (verification.status === 'awaiting' || verification.status === 'rejected') ? (
+            <OfferVerificationChip verification={verification} />
+          ) : (
+            <StatusChip
+              size="sm"
+              tone="warn"
+              dot={false}
+              label={t('merchant.rentals.filterReview')}
+            />
+          )}
         </div>
         <div className="text-[12.5px] text-ink-500 truncate">
           <span dir="ltr" className="num">{entry.ref}</span>

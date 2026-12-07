@@ -349,6 +349,18 @@ export type RentalContractRow = {
   lessor_cr_number: string | null;
   lessee_legal_name: string | null;
   lessee_national_id: string | null;
+  /** Identity verified through Nafath at acceptance (20260502132400).
+   *  Set only on a contract formed by a verified identity: then
+   *  lessee_legal_name is the Arabic name and lessee_national_id the
+   *  number Nafath returned, and nafath_verified_at is set. NULL on
+   *  every contract formed with verification off. */
+  lessee_name_en?: string | null;
+  lessee_date_of_birth?: string | null;
+  lessee_id_expiry_date?: string | null;
+  lessee_nationality?: string | null;
+  lessee_nationality_en?: string | null;
+  lessee_id_type?: 'citizen' | 'resident' | null;
+  identity_verification_id?: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -393,7 +405,12 @@ export type NotificationType =
   // 20260502132300 — one reminder 24 hours before the deadline of the
   // answer to a request to update a dispute; metadata
   // { contract_id, request_id, deadline, response_party }.
-  | 'dispute_hold_request_reminder';
+  | 'dispute_hold_request_reminder'
+  // 20260502132400 — to the merchant's owner: the customer's identity
+  // verification was refused by a rule of acceptance. metadata
+  // { verification_id, reason: 'not_eligible' |
+  // 'residency_expires_before_rental_end' } (+ invoice_id on a repeat).
+  | 'offer_verification_rejected';
 export type NotificationRow = {
   id: string;
   user_id: string;
@@ -1000,6 +1017,93 @@ export type Database = {
       accept_rental_invoice: {
         Args: { p_invoice_id: string };
         Returns: string;
+      };
+      // Identity verification through Nafath (20260502132400). The
+      // verification tables themselves are readable by no API role —
+      // only these functions (and the bridge's, with the service key).
+      get_identity_verification_config: {
+        Args: { p_locale: string };
+        Returns: {
+          mode: 'off' | 'simulator' | 'live';
+          method: 'redirect' | 'push_number';
+          consent_version: string;
+          consent_text: string;
+        };
+      };
+      nafath_offer_state: {
+        Args: { p_invoice_id: string };
+        Returns: {
+          mode: 'off' | 'simulator' | 'live';
+          attempts: number;
+          attempt_id: string | null;
+          status: 'none' | 'started' | 'verified' | 'rejected' | 'declined' | 'expired' | 'failed' | 'abandoned';
+          reason: string | null;
+          expires_at: string | null;
+          method: 'redirect' | 'push_number' | null;
+          display_number: string | null;
+          contract_id: string | null;
+        };
+      };
+      merchant_offer_verification_status: {
+        Args: { p_invoice_ids: string[] };
+        Returns: {
+          invoice_id: string;
+          status: 'none' | 'awaiting' | 'rejected' | 'verified';
+          reason: 'not_eligible' | 'residency_expires_before_rental_end' | null;
+          attempts: number;
+          last_attempt_at: string | null;
+        }[];
+      };
+      identity_verification_monthly_report: {
+        Args: { p_month: string | null };
+        Returns: {
+          month: string;
+          mode: string;
+          attempts: number;
+          provider_verified: number;
+          contracts_formed: number;
+          rejected_by_rule: number;
+          declined: number;
+          expired: number;
+          failed: number;
+          abandoned: number;
+          in_progress: number;
+        }[];
+      };
+      identity_verification_log: {
+        Args: { p_month: string };
+        Returns: {
+          attempt_id: string;
+          started_at: string;
+          completed_at: string | null;
+          mode: string;
+          method: string;
+          customer_user_id: string;
+          invoice_number: string;
+          attempt_no: number;
+          status: string;
+          reason: string | null;
+          provider_verified: boolean;
+          callback_count: number | null;
+          contract_number: string | null;
+        }[];
+      };
+      identity_consent_evidence: {
+        Args: { p_customer: string | null; p_invoice: string | null };
+        Returns: {
+          consent_id: string;
+          consented_at: string;
+          customer_user_id: string;
+          customer_name: string | null;
+          customer_mobile: string | null;
+          invoice_number: string;
+          text_version: string;
+          locale: string;
+          consent_text: string;
+          attempt_id: string;
+          attempt_status: string;
+          contract_number: string | null;
+        }[];
       };
       // Phase-1 dispute lifecycle RPCs (20260502124700).
       customer_accept_claim: {

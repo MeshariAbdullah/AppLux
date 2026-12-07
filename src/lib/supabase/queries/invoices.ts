@@ -54,8 +54,12 @@ export type CreateInvoiceInput = {
    *  in the contract-preparation step (canonical 10 digits). Recorded
    *  on the offer, reviewed by the customer, and frozen onto the
    *  contract at acceptance (20260502125100). Contract data — never
-   *  written to the customer's profile. */
-  lesseeNationalId: string;
+   *  written to the customer's profile.
+   *
+   *  With identity verification on (20260502132400) the merchant
+   *  enters no number: pass null/omit and the column is NOT sent — the
+   *  contract takes the number Nafath returns at acceptance. */
+  lesseeNationalId?: string | null;
   /** Explicit supersession: id of the issued/viewed offer this replaces. */
   replacesInvoiceId?: string | null;
   items: Array<Omit<RentalInvoiceItemInsert, 'invoice_id'>>;
@@ -105,7 +109,7 @@ export async function createInvoiceWithItems(
       issued_at: new Date().toISOString(),
       expires_at: input.expiresAt ?? null,
       starts_at: input.startsAt ?? null,
-      lessee_national_id: input.lesseeNationalId,
+      ...(input.lesseeNationalId ? { lessee_national_id: input.lesseeNationalId } : {}),
       scan_token: scanToken,
       notes: input.notes ?? null,
       // Explicit supersession (20260502130600): names the exact offer this

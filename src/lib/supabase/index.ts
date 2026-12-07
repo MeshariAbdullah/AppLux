@@ -164,6 +164,20 @@ export {
 export type { CreateInvoiceInput, CreatedInvoice } from './queries/invoices';
 
 export {
+  completeNafathVerification,
+  fetchIdentityConsentEvidence,
+  fetchIdentityVerificationLog,
+  fetchIdentityVerificationMonthlyReport,
+  fetchMerchantOfferVerification,
+  fetchNafathOfferState,
+  fetchSimulatorPersonas,
+  findInvoiceIdByNumber,
+  getIdentityVerificationConfig,
+  runSimulatorAction,
+  startNafathVerification,
+} from './queries/identityVerification';
+
+export {
   closeRentalContract,
   fetchContractById,
   fetchContractByInvoiceId,

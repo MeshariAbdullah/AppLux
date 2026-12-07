@@ -40,7 +40,10 @@ import { formatValidUntil, isOfferExpired } from '@/lib/offerExpiry';
 import {
   acceptRentalInvoice,
   activateRentalWithoutPaymentAndNote,
+  completeNafathVerification,
   confirmContractReceiptPhotos,
+  fetchNafathOfferState,
+  startNafathVerification,
   fetchBranchById,
   rejectRentalInvoice,
   fetchContractByInvoiceId,
@@ -53,8 +56,61 @@ import {
 import type { ScannedPackage } from '@/lib/data';
 import { ReviewStepper, type ReviewStepKey } from '@/components/review/ReviewStepper';
 import { ReceiptPhotosStep } from '@/components/review/ReceiptPhotosStep';
+import { NafathConsentStep } from '@/components/review/NafathConsentStep';
+import { NafathResultPanel, NafathWaitingPanel } from '@/components/review/NafathVerificationPanel';
+import { useIdentityVerificationConfig } from '@/lib/useIdentityVerificationConfig';
+import {
+  NafathStartError,
+  nafathResultView,
+  safeRedirectUrl,
+  simulatorPath,
+  startErrorCopyKey,
+  type IdentityVerificationMethod,
+  type NafathAttemptStatus,
+  type NafathCompleteStatus,
+  type NafathOfferState,
+} from '@/lib/identityVerification';
+import { withNafathResponsibilityClause } from '@/lib/contractTemplate';
 import { StoreLogo } from '@/components/stores/StoreLogo';
 import { cn } from '@/lib/cn';
+
+// ---- Identity verification through Nafath (20260502132400) ----------
+/** What the review page shows instead of the wizard while the offer's
+ *  identity verification is being asked, awaited, or has ended. */
+type NafathView =
+  | { kind: 'consent' }
+  | {
+      kind: 'waiting';
+      attemptId: string;
+      expiresAt: string | null;
+      method: IdentityVerificationMethod;
+      displayNumber: string | null;
+    }
+  | { kind: 'result'; status: NafathAttemptStatus | NafathCompleteStatus; reason: string | null };
+
+/** The bridge is asked every few seconds while an attempt waits. */
+const NAFATH_POLL_MS = 4000;
+
+/** This browser session started a verification of this offer: the
+ *  "verified, contract formed" line is shown once when it completes. */
+const nafathMarkerKey = (invoiceId: string) => `lend.nafath.started.${invoiceId}`;
+function setNafathMarker(invoiceId: string) {
+  try {
+    window.sessionStorage.setItem(nafathMarkerKey(invoiceId), '1');
+  } catch {
+    /* storage unavailable — only the one-time line is lost */
+  }
+}
+function takeNafathMarker(invoiceId: string): boolean {
+  try {
+    const key = nafathMarkerKey(invoiceId);
+    const had = window.sessionStorage.getItem(key) === '1';
+    if (had) window.sessionStorage.removeItem(key);
+    return had;
+  } catch {
+    return false;
+  }
+}
 
 export default function Review() {
   const t = useT();
@@ -139,6 +195,9 @@ export default function Review() {
           if (contract.status === 'pending') {
             setLiveContractId(contract.id);
             setReceiptConfirmed(Boolean(contract.receipt_photos_confirmed_at));
+            // The verification this session started has completed
+            // (e.g. in another tab): say so once.
+            if (takeNafathMarker(res.invoice.id)) setNafathVerifiedNotice(true);
             setStep('photos');
           } else {
             navigate(`/track/contract/${contract.id}`, { replace: true });
@@ -156,7 +215,31 @@ export default function Review() {
     };
   }, [configured, token]);
 
-  const pkg = livePkg ?? demoPkg;
+  // Identity verification through Nafath (20260502132400). The switch
+  // is the server's (get_identity_verification_config); with mode 'off'
+  // everything on this page is exactly as before. While the switch is
+  // unknown (loading / the call failed) no mode is guessed.
+  const idv = useIdentityVerificationConfig();
+  const idvReady = idv.status === 'ready' && idv.config !== null;
+  const nafathOn = configured && idvReady && idv.config!.mode !== 'off';
+
+  const basePkg = livePkg ?? demoPkg;
+  // With verification on, the contract the customer reviews carries the
+  // clause on the verified party's responsibility — the contract formed
+  // at acceptance will be a Nafath-verified one.
+  const pkg = useMemo(
+    () =>
+      basePkg && nafathOn
+        ? {
+            ...basePkg,
+            contract: {
+              ...basePkg.contract,
+              clauses: withNafathResponsibilityClause(basePkg.contract.clauses),
+            },
+          }
+        : basePkg,
+    [basePkg, nafathOn],
+  );
   const store = demoStore; // Customer-side store lookup stays demo for now
 
   // Contract parties — resolved from data that is ALREADY loaded:
@@ -196,9 +279,18 @@ export default function Review() {
   // Server backstop: accept_rental_invoice raises P0150 for the same
   // condition (20260502123500) — this client gate just fails earlier
   // with the business message instead of a failed RPC.
+  // With identity verification on, the lessee's name and number are
+  // NOT entered by anyone: the contract takes what Nafath returns, so
+  // only the lessor's identifiers can be missing here. (While the
+  // switch is unknown the lessee part is not judged — the server is.)
+  const lesseePartRequired = idvReady && idv.config!.mode === 'off';
   const partyIncomplete =
     configured &&
-    !(lessorLegalName && lessorCr && lesseeLegalName && lesseeNationalId);
+    !(
+      lessorLegalName &&
+      lessorCr &&
+      (!lesseePartRequired || (lesseeLegalName && lesseeNationalId))
+    );
   // Customer suspension (20260502130800): the server refuses acceptance
   // and activation with P0101 from the DB account_status; this client
   // gate only disables the commit CTAs earlier with the business
@@ -270,6 +362,166 @@ export default function Review() {
   const [activationError, setActivationError] = useState<string | null>(null);
   const [activating, setActivating] = useState(false);
   const activationAttemptRef = useRef(0);
+
+  // ---- Identity verification through Nafath (20260502132400) --------
+  const [nafathView, setNafathView] = useState<NafathView | null>(null);
+  const nafathViewRef = useRef<NafathView | null>(null);
+  nafathViewRef.current = nafathView;
+  const [nafathBusy, setNafathBusy] = useState(false);
+  const [nafathError, setNafathError] = useState<string | null>(null);
+  const [nafathChecking, setNafathChecking] = useState(false);
+  const [nafathNotice, setNafathNotice] = useState<string | null>(null);
+  const [nafathVerifiedNotice, setNafathVerifiedNotice] = useState(false);
+  const [consentResetKey, setConsentResetKey] = useState(0);
+  const nafathPollingRef = useRef(false);
+
+  // A verified identity formed the contract: continue exactly where a
+  // successful acceptance continues (pending contract → receipt photos).
+  const continueAfterVerification = useCallback(
+    (contractId: string) => {
+      if (supabaseUserId) {
+        cacheInvalidate(cacheKeys.customerInvoices(supabaseUserId));
+        cacheInvalidate(cacheKeys.customerContracts(supabaseUserId));
+        cacheInvalidate(cacheKeys.customerInvoiceItems(supabaseUserId));
+        cacheInvalidate(cacheKeys.eligibilityBreakdown(supabaseUserId));
+      }
+      if (liveInvoiceId) takeNafathMarker(liveInvoiceId);
+      setNafathError(null);
+      setNafathNotice(null);
+      setAcceptError(null);
+      setOfferStatus('accepted');
+      setNafathView(null);
+      if (!ENABLE_PAYMENTS_AND_NOTES) {
+        setLiveContractId(contractId);
+        setReceiptConfirmed(false);
+        setNafathVerifiedNotice(true);
+        setStep('photos');
+        return;
+      }
+      navigate(`/approval/${token}`, { replace: true });
+    },
+    [supabaseUserId, liveInvoiceId, navigate, token],
+  );
+
+  const applyNafathState = useCallback(
+    (state: NafathOfferState) => {
+      if (state.status === 'started' && state.attemptId) {
+        setNafathNotice(null);
+        setNafathView({
+          kind: 'waiting',
+          attemptId: state.attemptId,
+          expiresAt: state.expiresAt,
+          method: state.method ?? 'redirect',
+          displayNumber: state.displayNumber,
+        });
+        return;
+      }
+      if (state.status === 'verified' && state.contractId) {
+        continueAfterVerification(state.contractId);
+        return;
+      }
+      if (
+        state.status === 'rejected' ||
+        state.status === 'declined' ||
+        state.status === 'expired' ||
+        state.status === 'failed'
+      ) {
+        setNafathView({ kind: 'result', status: state.status, reason: state.reason });
+      }
+      // 'none' / 'abandoned': nothing is waiting — the wizard as it is.
+    },
+    [continueAfterVerification],
+  );
+
+  // On load (and so after returning from Nafath or the simulator):
+  // where does the verification of this offer stand?
+  useEffect(() => {
+    if (!configured || !liveInvoiceId || !nafathOn) return;
+    if (offerStatus !== 'issued' && offerStatus !== 'viewed') return;
+    let cancelled = false;
+    fetchNafathOfferState(liveInvoiceId)
+      .then((state) => {
+        if (!cancelled) applyNafathState(state);
+      })
+      .catch((err) => {
+        logEvent('rpc_failure', 'warn', { op: 'nafath_offer_state' }, err);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // Once per offer and switch — not on every status change the
+    // verification itself causes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [configured, liveInvoiceId, nafathOn]);
+
+  // Ask the bridge whether the provider has answered. Safe to repeat.
+  const pollNafath = useCallback(
+    async (manual: boolean) => {
+      const view = nafathViewRef.current;
+      if (!view || view.kind !== 'waiting' || nafathPollingRef.current) return;
+      nafathPollingRef.current = true;
+      if (manual) {
+        setNafathChecking(true);
+        setNafathNotice(null);
+      }
+      try {
+        const res = await completeNafathVerification(view.attemptId);
+        if (nafathViewRef.current !== view) return; // the page moved on
+        if (res.status === 'pending') {
+          if (manual) setNafathNotice(t('idv.waiting.notYet'));
+          return;
+        }
+        if (res.status === 'verified') {
+          let contractId = res.contractId;
+          if (!contractId && liveInvoiceId) {
+            contractId = (await fetchNafathOfferState(liveInvoiceId)).contractId;
+          }
+          if (contractId) continueAfterVerification(contractId);
+          else setNafathView({ kind: 'result', status: 'failed', reason: null });
+          return;
+        }
+        setNafathView({ kind: 'result', status: res.status, reason: res.reason });
+      } catch (err) {
+        logEvent('rpc_failure', 'warn', { op: 'nafath_complete' }, err);
+        if (manual) setNafathNotice(t('idv.waiting.checkFailed'));
+      } finally {
+        nafathPollingRef.current = false;
+        if (manual) setNafathChecking(false);
+      }
+    },
+    [continueAfterVerification, liveInvoiceId, t],
+  );
+
+  const waitingAttemptId = nafathView?.kind === 'waiting' ? nafathView.attemptId : null;
+  useEffect(() => {
+    if (!waitingAttemptId) return;
+    const first = window.setTimeout(() => void pollNafath(false), 700);
+    const every = window.setInterval(() => void pollNafath(false), NAFATH_POLL_MS);
+    const onFocus = () => void pollNafath(false);
+    window.addEventListener('focus', onFocus);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(every);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [waitingAttemptId, pollNafath]);
+
+  // The attempt's time has passed: one last question to the bridge,
+  // then what the database says; the polling stops with the panel.
+  const handleNafathTimeUp = useCallback(() => {
+    void (async () => {
+      await pollNafath(false);
+      const view = nafathViewRef.current;
+      if (!view || view.kind !== 'waiting') return;
+      let state: NafathOfferState | null = null;
+      if (liveInvoiceId) {
+        state = await fetchNafathOfferState(liveInvoiceId).catch(() => null);
+      }
+      if (nafathViewRef.current !== view) return;
+      if (state && state.status !== 'started') applyNafathState(state);
+      else setNafathView({ kind: 'result', status: 'expired', reason: 'attempt_timed_out' });
+    })();
+  }, [pollNafath, liveInvoiceId, applyNafathState]);
 
   // Loading first — never show the "invalid code" empty state while
   // the live invoice fetch is still resolving (Phase 9 production
@@ -383,6 +635,96 @@ export default function Review() {
     }
   };
 
+  const openNafathConsent = () => {
+    setNafathError(null);
+    setNafathNotice(null);
+    setConsentResetKey((k) => k + 1);
+    setNafathView({ kind: 'consent' });
+  };
+
+  // «أوافق وأتابع إلى نفاذ» — runs INSIDE the click: for the provider's
+  // page a window is opened here, synchronously, and pointed at the
+  // address once the bridge returns it; if the browser blocks it, the
+  // same tab navigates there.
+  const handleNafathAgree = () => {
+    const cfg = idv.config;
+    if (nafathBusy || !liveInvoiceId || !cfg || cfg.mode === 'off') return;
+    let popup: Window | null = null;
+    if (cfg.mode === 'live' && cfg.method === 'redirect') {
+      try {
+        popup = window.open('', '_blank');
+      } catch {
+        popup = null;
+      }
+    }
+    const closePopup = () => {
+      try {
+        popup?.close();
+      } catch {
+        /* already closed */
+      }
+    };
+    setNafathBusy(true);
+    setNafathError(null);
+    void (async () => {
+      try {
+        const res = await startNafathVerification({
+          invoiceId: liveInvoiceId,
+          consentVersion: cfg.consentVersion,
+          locale,
+        });
+        setNafathMarker(liveInvoiceId);
+        if (res.simulator) {
+          // Staging: the simulator's own page, inside this application.
+          closePopup();
+          navigate(simulatorPath(res.attemptId, `/review/${token}`));
+          return;
+        }
+        const waiting: NafathView = {
+          kind: 'waiting',
+          attemptId: res.attemptId,
+          expiresAt: res.expiresAt,
+          method: res.method,
+          displayNumber: res.displayNumber,
+        };
+        if (res.method === 'push_number') {
+          closePopup();
+          setNafathView(waiting);
+          return;
+        }
+        const url = safeRedirectUrl(res.redirectUrl);
+        if (!url) {
+          closePopup();
+          setNafathError(t('idv.errors.unavailable'));
+          return;
+        }
+        setNafathNotice(null);
+        setNafathView(waiting);
+        if (popup && !popup.closed) popup.location.href = url;
+        else window.location.assign(url);
+      } catch (err) {
+        closePopup();
+        const kind = err instanceof NafathStartError ? err.kind : 'unknown';
+        logEvent('rpc_failure', 'warn', { op: 'nafath_start', kind }, err);
+        if (kind === 'consent_changed') {
+          // The text changed since it was shown: read the text in force
+          // and ask again (the box is unticked).
+          await idv.reload(true);
+          setConsentResetKey((k) => k + 1);
+        }
+        if (kind === 'offer_expired') {
+          setNafathView({ kind: 'result', status: 'rejected', reason: 'offer_expired' });
+        } else if (kind === 'offer_not_actionable') {
+          setNafathView({ kind: 'result', status: 'rejected', reason: 'offer_no_longer_open' });
+        } else {
+          setNafathError(t(startErrorCopyKey(kind)));
+        }
+      } finally {
+        setNafathBusy(false);
+      }
+    })();
+  };
+
   const handleApproved = async () => {
     setAcceptError(null);
     if (configured && liveInvoiceId) {
@@ -391,6 +733,21 @@ export default function Review() {
       // photo-confirm CTA drives the (idempotent) activation from there.
       if (liveContractId || pendingActivationId) {
         setStep('photos');
+        return;
+      }
+      // Identity verification (20260502132400): which way is acceptance
+      // today? The switch is the server's; when it cannot be read, no
+      // mode is guessed and nothing is accepted.
+      let cfg = idvReady ? idv.config : null;
+      if (!cfg) cfg = await idv.reload(true);
+      if (!cfg) {
+        setAcceptError(t('idv.errors.cannotStart'));
+        return;
+      }
+      if (cfg.mode !== 'off') {
+        // Explicit consent first — nothing is called or opened before
+        // the customer ticks the box and presses the button there.
+        openNafathConsent();
         return;
       }
       try {
@@ -424,6 +781,9 @@ export default function Review() {
           err,
         );
         setAcceptError(withSupportId(translateError(err, t), eventId));
+        // P0055: the switch went on since this page read it — the next
+        // press goes through the consent and Nafath.
+        if ((err as { code?: unknown } | null)?.code === 'P0055') void idv.reload(true);
       }
       return;
     }
@@ -469,10 +829,15 @@ export default function Review() {
     }
   };
 
+  // The consent, the waiting panel or a verification result replaces
+  // the wizard's steps and its footer (never the photos step: by then
+  // the contract exists).
+  const inNafath = nafathView !== null && step !== 'photos';
+
   return (
     <>
       <Header title={t('review.title')} showBack />
-      <ReviewStepper active={step} />
+      <ReviewStepper active={inNafath ? 'confirm' : step} />
       <Screen padded={false} className="bg-canvas">
         <div className="container-page pt-4 pb-28 space-y-4">
           {/* Real offer expiry (20260502123800): the customer sees the
@@ -495,8 +860,47 @@ export default function Review() {
           {/* The embedded rental-journey timeline was removed here —
               the ReviewStepper above is the ONLY step indicator on the
               review experience (approved journey simplification). */}
-          {step === 'invoice' && <InvoiceStep pkg={pkg} />}
-          {step === 'contract' && (
+          {nafathView?.kind === 'consent' && idv.config && (
+            <NafathConsentStep
+              consentText={idv.config.consentText}
+              resetKey={consentResetKey}
+              busy={nafathBusy}
+              error={nafathError}
+              onAgree={handleNafathAgree}
+              onBack={() => {
+                setNafathError(null);
+                setNafathView(null);
+              }}
+            />
+          )}
+          {nafathView?.kind === 'waiting' && (
+            <NafathWaitingPanel
+              expiresAt={nafathView.expiresAt}
+              method={nafathView.method}
+              displayNumber={nafathView.displayNumber}
+              checking={nafathChecking}
+              notice={nafathNotice}
+              simulatorHref={
+                idv.config?.mode === 'simulator'
+                  ? simulatorPath(nafathView.attemptId, `/review/${token}`)
+                  : null
+              }
+              onCheckNow={() => void pollNafath(true)}
+              onRetry={openNafathConsent}
+              onTimeUp={handleNafathTimeUp}
+            />
+          )}
+          {nafathView?.kind === 'result' && (
+            <NafathResultPanel
+              view={nafathResultView(nafathView.status, nafathView.reason)}
+              reasonKey={nafathView.reason ?? nafathView.status}
+              onRetry={openNafathConsent}
+              onBackToOffer={() => setNafathView(null)}
+              onHome={() => navigate('/home', { replace: true })}
+            />
+          )}
+          {!inNafath && step === 'invoice' && <InvoiceStep pkg={pkg} />}
+          {!inNafath && step === 'contract' && (
             <ContractStep
               pkg={pkg}
               lessorName={lessorName}
@@ -508,23 +912,40 @@ export default function Review() {
                 lesseeNationalId,
               }}
               partyIncomplete={partyIncomplete}
+              nafathOn={nafathOn}
             />
           )}
+          {/* Kept mounted (only hidden) while the consent or the waiting
+              panel is shown, so "back" returns to the three ticks as the
+              customer left them. */}
           {step === 'confirm' && (
-            <ConfirmStep
-              pkg={pkg}
-              userName={lesseeName ?? undefined}
-              onApproved={handleApproved}
-              blocked={partyIncomplete}
-              suspended={suspended}
-              onRejectRequest={
-                configured && liveInvoiceId ? () => setRejectOpen(true) : undefined
-              }
-            />
+            <div className={inNafath ? 'hidden' : 'space-y-4'}>
+              <ConfirmStep
+                pkg={pkg}
+                userName={lesseeName ?? undefined}
+                onApproved={handleApproved}
+                blocked={partyIncomplete}
+                suspended={suspended}
+                nafathOn={nafathOn}
+                onRejectRequest={
+                  configured && liveInvoiceId ? () => setRejectOpen(true) : undefined
+                }
+              />
+            </div>
           )}
-          {step === 'confirm' && rejectError && (
+          {!inNafath && step === 'confirm' && rejectError && (
             <div className="rounded-xl2 bg-danger-50 ring-1 ring-danger-500/25 px-4 py-3 text-[12.5px] text-danger-700 leading-relaxed">
               {rejectError}
+            </div>
+          )}
+          {step === 'photos' && nafathVerifiedNotice && (
+            <div
+              role="status"
+              data-testid="nafath-verified-notice"
+              className="rounded-xl2 bg-green-50 ring-1 ring-green-600/20 px-3.5 py-2.5 text-[12.5px] font-semibold text-green-800 leading-relaxed flex items-start gap-2"
+            >
+              <BadgeCheckIcon size={15} className="mt-0.5 shrink-0" />
+              <span>{t('idv.verifiedNotice')}</span>
             </div>
           )}
           {step === 'photos' && (
@@ -580,6 +1001,7 @@ export default function Review() {
         </div>
       </Screen>
 
+      {!inNafath && (
       <StepFooter
         step={step}
         onBack={() => {
@@ -606,6 +1028,7 @@ export default function Review() {
           if (nxt) setStep(nxt);
         }}
       />
+      )}
 
       <ConfirmSheet
         open={rejectOpen}
@@ -828,8 +1251,13 @@ function ContractStep({
   lesseeName,
   partyIds,
   partyIncomplete,
+  nafathOn = false,
 }: {
   pkg: ScannedPackage;
+  /** Identity verification on (20260502132400): the lessee's name and
+   *  number are not typed by anyone — the contract takes what Nafath
+   *  returns at acceptance, and this step says so. */
+  nafathOn?: boolean;
   /** Parties — resolved by the parent from live merchant + profile
    *  data (demo store/session as demo-mode fallback). */
   lessorName: string | null;
@@ -895,6 +1323,22 @@ function ContractStep({
           <div className="text-[10.5px] font-semibold text-lavender-700 uppercase tracking-[0.12em]">
             {t('review.contract.lessee')}
           </div>
+          {nafathOn ? (
+            <div data-testid="review-lessee-from-nafath" className="space-y-3">
+              <Field
+                label={t('review.contract.partyFullName')}
+                value={t('idv.review.fromNafath')}
+              />
+              <Field
+                label={t('review.contract.partyNationalId')}
+                value={t('idv.review.fromNafath')}
+              />
+              <div className="text-[11px] text-ink-400 leading-relaxed">
+                {t('idv.review.partyHint')}
+              </div>
+            </div>
+          ) : (
+            <>
           <Field
             label={t('review.contract.partyFullName')}
             value={partyIds.lesseeLegalName ?? lesseeName ?? '—'}
@@ -916,6 +1360,8 @@ function ContractStep({
             <div className="text-[11px] text-ink-400 leading-relaxed">
               {t('review.contract.partyNationalIdHint')}
             </div>
+          )}
+            </>
           )}
         </Card>
         {partyIncomplete && (
@@ -1138,9 +1584,13 @@ function ConfirmStep({
   onApproved,
   blocked = false,
   suspended = false,
+  nafathOn = false,
   onRejectRequest,
 }: {
   pkg: ScannedPackage;
+  /** Identity verification on: accepting leads to the consent and
+   *  Nafath before any contract is formed. */
+  nafathOn?: boolean;
   userName: string | undefined;
   /** May reject (live accept RPC) — handleSign awaits it so the
    *  processing flag resets when acceptance fails. */
@@ -1318,6 +1768,13 @@ function ConfirmStep({
             aria-live="polite"
           >
             {t(ENABLE_PAYMENTS_AND_NOTES ? 'review.confirm.recording' : 'review.confirm.recordingSimple')}
+          </p>
+        ) : nafathOn ? (
+          <p
+            className="text-center text-[11.5px] text-ink-400 leading-relaxed px-4"
+            data-testid="review-nafath-hint"
+          >
+            {t('idv.review.confirmHint')}
           </p>
         ) : (
           <p className="text-center text-[11.5px] text-ink-400 leading-relaxed px-4">

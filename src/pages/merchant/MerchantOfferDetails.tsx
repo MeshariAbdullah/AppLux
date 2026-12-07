@@ -24,6 +24,9 @@ import {
 } from '@/lib/supabase';
 import { merchantCancelRentalOffer } from '@/lib/supabase';
 import { logEvent } from '@/lib/observability/log';
+import { OfferVerificationChip } from '@/components/merchant/OfferVerificationChip';
+import { useMerchantOfferVerification } from '@/lib/useMerchantOfferVerification';
+import { merchantRejectionCopyKey } from '@/lib/identityVerification';
 
 // =====================================================================
 // MerchantOfferDetails — /merchant/approvals/:id
@@ -132,6 +135,13 @@ export default function MerchantOfferDetails() {
   }, [configured, id, demoOffer]);
 
   const offer = liveOffer ?? demoOffer;
+  // 20260502132400 — the customer's identity verification on THIS
+  // offer, as far as a merchant may know it: awaiting, or refused (two
+  // wordings). Never the age, the kind of document or a number.
+  const verification =
+    useMerchantOfferVerification(
+      liveOffer && id && (liveOffer.status === 'issued' || liveOffer.status === 'viewed') ? [id] : [],
+    ).get(id ?? '') ?? null;
 
   if (!offer) {
     if (resolving) {
@@ -207,6 +217,24 @@ export default function MerchantOfferDetails() {
             {expired && (
               <div className="rounded-xl2 bg-danger-50 ring-1 ring-danger-500/20 px-3.5 py-2.5 text-[12.5px] text-danger-700">
                 {t('merchant.offer.expiredBanner')}
+              </div>
+            )}
+            {!expired && verification?.status === 'awaiting' && (
+              <div
+                data-testid="offer-verification-awaiting"
+                className="rounded-xl2 bg-warn-50 ring-1 ring-warn-500/25 px-3.5 py-2.5 text-[12.5px] text-warn-700 leading-relaxed space-y-2"
+              >
+                <OfferVerificationChip verification={verification} />
+                <div>{t('idv.merchant.awaitingHint')}</div>
+              </div>
+            )}
+            {!expired && verification?.status === 'rejected' && (
+              <div
+                role="status"
+                data-testid="offer-verification-rejected"
+                className="rounded-xl2 bg-danger-50 ring-1 ring-danger-500/20 px-3.5 py-2.5 text-[12.5px] text-danger-700 leading-relaxed"
+              >
+                {t(merchantRejectionCopyKey(verification.reason))}
               </div>
             )}
             {validUntil && (

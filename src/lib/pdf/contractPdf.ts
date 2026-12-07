@@ -78,6 +78,11 @@ export type ContractPdfInput = {
     crNumber: string;
     fullName: string;
     nationalId: string;
+    /** A lessee verified through Nafath (20260502132400): the badge
+     *  line and the verified data the contract keeps (English name,
+     *  date of birth, expiry date, nationality), already labelled in
+     *  the document's language. Empty/absent on other contracts. */
+    lesseeExtras?: { label: string; value: string; ltr: boolean }[];
     itemName: string;
     itemValue: string | null;
     startLabel: string;
@@ -336,6 +341,7 @@ export function buildContractPdfPages(input: ContractPdfInput): {
       return w;
     })(),
     kvRow(L.nationalId, V.nationalId, { ltrValue: true }),
+    ...(V.lesseeExtras ?? []).map((x) => kvRow(x.label, x.value, { ltrValue: x.ltr })),
   ]);
 
   // ---- item ----

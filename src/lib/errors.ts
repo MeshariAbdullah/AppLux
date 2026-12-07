@@ -146,6 +146,17 @@ export function translateError(
     if (code === 'P0043') return t('errors.disputeHoldRequestOpen');
     if (code === 'P0044') return t('errors.disputeHoldRequestIncomplete');
     if (code === 'P0054') return t('errors.disputeHoldRequestStep');
+    // Identity verification through Nafath (20260502132400).
+    // P0055: a direct acceptance while verification is on (the offer is
+    // accepted only by a verified identity), or verification is not
+    // available. P0057: the consent text changed since it was shown.
+    // P0058: too many attempts for this offer. P0059: no such attempt
+    // for this caller (for an administrator: neither a customer nor an
+    // offer was named).
+    if (code === 'P0055') return t('errors.identityVerificationRequired');
+    if (code === 'P0057') return t('errors.nafathConsentChanged');
+    if (code === 'P0058') return t('errors.nafathTooManyAttempts');
+    if (code === 'P0059') return t('errors.nafathNoAttempt');
     // Settlement offer above the original item value (20260502125900).
     // The panels pre-validate with the exact cap; this is the server
     // backstop copy for bypassed/stale submissions.

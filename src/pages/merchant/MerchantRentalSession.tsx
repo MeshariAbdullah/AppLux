@@ -23,6 +23,7 @@ import {
 } from '@/components/icons';
 import { logEvent } from '@/lib/observability/log';
 import { useI18n, useT } from '@/lib/i18n';
+import { useIdentityVerificationConfig } from '@/lib/useIdentityVerificationConfig';
 import { formatValidUntil } from '@/lib/offerExpiry';
 import { formatGregorian } from '@/lib/format/date';
 import {
@@ -413,6 +414,19 @@ export default function MerchantRentalSession() {
   const [searchParams] = useSearchParams();
   const replacesInvoiceId = searchParams.get('replaces');
   const supabaseAuth = useSupabaseAuth();
+  // Identity verification through Nafath (20260502132400). With the
+  // server's switch on, the offer is issued WITHOUT an identity number:
+  // the customer's identity is verified at acceptance and the contract
+  // takes what Nafath returns. With the switch off, everything below is
+  // exactly as before (the merchant's identity field). While the switch
+  // is unknown (the call failed) nothing is issued — no mode is guessed.
+  const idv = useIdentityVerificationConfig();
+  const identityMode: 'field' | 'nafath' | 'unknown' =
+    idv.status !== 'ready' || !idv.config
+      ? 'unknown'
+      : idv.config.mode === 'off'
+        ? 'field'
+        : 'nafath';
 
   const [session, setSession] = useState<SessionState>(INITIAL_SESSION);
   // Session hardening: an in-store rental session past the start step
@@ -1004,12 +1018,21 @@ export default function MerchantRentalSession() {
   const handleIssue = async () => {
     if (verdict.status !== 'approved' || !session.verify.renter) return;
 
+    // The switch is unknown: ask again, issue nothing.
+    if (identityMode === 'unknown') {
+      void idv.reload(true);
+      updateIssue({ submitting: false, error: t('idv.merchant.configUnavailable') });
+      return;
+    }
     // The contract requires the customer's National ID — entered by the
     // merchant in this step, recorded on THIS offer only, and reviewed
     // by the customer before acceptance. The ContractCard disables the
     // CTA until valid; this guard keeps handler + view in sync.
+    // With identity verification on, no number is entered or sent.
     const idCheck = classifyNationalId(session.operation.lesseeNationalId);
-    if (idCheck.kind !== 'valid') return;
+    if (identityMode === 'field' && idCheck.kind !== 'valid') return;
+    const offerNationalId =
+      identityMode === 'field' && idCheck.kind === 'valid' ? idCheck.canonical : null;
     // Pricing + penalty config — the same helpers the customer-facing
     // template uses. Guards mirror the ContractCard's disabled state.
     if (!pricingAmountValid(session.operation)) return;
@@ -1056,7 +1079,7 @@ export default function MerchantRentalSession() {
           expires_at: null,
           starts_at:
             parseDateTimeLocal(session.operation.startsAt)?.toISOString() ?? null,
-          lessee_national_id: idCheck.canonical,
+          lessee_national_id: offerNationalId,
           scan_token: token,
           notes: null,
           created_at: now,
@@ -1116,8 +1139,9 @@ export default function MerchantRentalSession() {
         startsAt:
           parseDateTimeLocal(session.operation.startsAt)?.toISOString() ?? null,
         // Contract-scoped identity: recorded on this offer, snapshotted
-        // onto the contract at acceptance (20260502125100).
-        lesseeNationalId: idCheck.canonical,
+        // onto the contract at acceptance (20260502125100). Not sent
+        // with identity verification on (20260502132400).
+        lesseeNationalId: offerNationalId,
         items: [
           {
             position: 0,
@@ -1347,6 +1371,8 @@ export default function MerchantRentalSession() {
               issueError={session.issue.error}
               issueDisabled={supabaseAuth.configured && !merchantId}
               onIssue={handleIssue}
+              identityMode={identityMode}
+              onRetryIdentityMode={() => void idv.reload(true)}
             />
           )}
 
@@ -2398,6 +2424,8 @@ function ContractCard({
   issueError,
   issueDisabled,
   onIssue,
+  identityMode,
+  onRetryIdentityMode,
 }: {
   t: (k: string, p?: Record<string, string | number>) => string;
   dir: 'rtl' | 'ltr';
@@ -2413,6 +2441,11 @@ function ContractCard({
   issueError: string | null;
   issueDisabled: boolean;
   onIssue: () => void;
+  /** 'field': the merchant enters the identity number (verification
+   *  off). 'nafath': no field — the customer verifies through Nafath
+   *  at acceptance. 'unknown': the switch could not be read. */
+  identityMode: 'field' | 'nafath' | 'unknown';
+  onRetryIdentityMode: () => void;
 }) {
   const { locale } = useI18n();
   // ONE config drives the preview tiles, the clause preview, and the
@@ -2487,6 +2520,9 @@ function ContractCard({
     returnDate: new Date(Date.now() + days * 86_400_000).toISOString(),
     durationDays: days,
     lightDamageFraction: lightFrac,
+    // With identity verification on, the contract formed at acceptance
+    // is a Nafath-verified one: preview the clause it will carry.
+    nafathVerified: identityMode === 'nafath',
   }).clauses;
 
   const lightDamageAmount = computeLightDamageCharge(cfg);
@@ -2505,7 +2541,32 @@ function ContractCard({
           {/* Contract-scoped customer National ID — recorded on THIS
               offer only (never on the customer's account). The customer
               reviews the value before approving the contract. */}
-          {active && (
+          {active && identityMode === 'nafath' && (
+            <div
+              data-testid="session-nafath-line"
+              className="rounded-xl2 bg-lavender-50 ring-1 ring-lavender-200 px-3.5 py-3 text-[12.5px] text-ink-700 leading-relaxed flex items-start gap-2"
+            >
+              <ShieldIcon size={15} className="mt-0.5 shrink-0 text-lavender-700" />
+              <span>{t('idv.merchant.sessionLine')}</span>
+            </div>
+          )}
+          {active && identityMode === 'unknown' && (
+            <div
+              role="alert"
+              data-testid="session-identity-unknown"
+              className="rounded-xl2 bg-warn-50 ring-1 ring-warn-500/25 px-3.5 py-3 text-[12.5px] text-warn-700 leading-relaxed space-y-2"
+            >
+              <div>{t('idv.merchant.configUnavailable')}</div>
+              <button
+                type="button"
+                onClick={onRetryIdentityMode}
+                className="font-bold underline underline-offset-2"
+              >
+                {t('idv.merchant.retryConfig')}
+              </button>
+            </div>
+          )}
+          {active && identityMode === 'field' && (
             <FormField
               label={t('merchant.session.contract.nationalIdLabel')}
               required
@@ -2735,7 +2796,8 @@ function ContractCard({
                 disabled={
                   issuing ||
                   issueDisabled ||
-                  idCheck.kind !== 'valid' ||
+                  identityMode === 'unknown' ||
+                  (identityMode === 'field' && idCheck.kind !== 'valid') ||
                   !penaltyConfigValid(operation)
                 }
                 leading={<DocIcon size={16} />}

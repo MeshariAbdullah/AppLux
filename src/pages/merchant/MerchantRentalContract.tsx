@@ -32,7 +32,10 @@ import {
   listInvoiceItems,
   useSupabaseAuth,
   type MerchantRow,
+  type RentalContractRow,
 } from '@/lib/supabase';
+import { VerifiedLesseeDetails } from '@/components/contract/VerifiedLessee';
+import { isNafathVerifiedContract } from '@/lib/identityVerification';
 import type {
   ContractClause,
   MerchantRental,
@@ -54,6 +57,9 @@ export default function MerchantRentalContract() {
     [id, merchantRentals],
   );
   const [liveRental, setLiveRental] = useState<MerchantRental | null>(null);
+  // The contract's lessee as verified through Nafath (20260502132400):
+  // set only for a contract formed by a verified identity.
+  const [verifiedLessee, setVerifiedLessee] = useState<RentalContractRow | null>(null);
   // Real generated clauses from the same template the customer sees
   // and the merchant confirmed at issuance time. Replaces the
   // hardcoded SEED_SCANS demo clauses that used to render here.
@@ -86,6 +92,7 @@ export default function MerchantRentalContract() {
     // Phase 9 entity-leak fix — clear the previous contract's state
     // before the new :id fetch starts.
     setLiveRental(null);
+    setVerifiedLessee(null);
     setLiveClauses(null);
     setLiveMerchant(null);
     setLiveRentalDays(null);
@@ -128,7 +135,12 @@ export default function MerchantRentalContract() {
           ).catch(() => [])
         : [];
       if (cancelled) return;
-      const customerName = c?.full_name ?? '—';
+      // A Nafath-verified contract names its lessee as Nafath returned
+      // it (frozen on the contract), not by the account's display name.
+      const verified = isNafathVerifiedContract(contract);
+      setVerifiedLessee(verified ? contract : null);
+      const customerName =
+        (verified ? contract.lessee_legal_name?.trim() : null) || c?.full_name || '—';
       // Real item title + item value come from the first invoice
       // item, NOT from a placeholder + contract.total_amount. This
       // guarantees the Key Terms summary uses the same source the
@@ -175,6 +187,7 @@ export default function MerchantRentalContract() {
           pickupDate: contract.start_date,
           returnDate: contract.end_date,
           durationDays,
+          nafathVerified: verified,
         });
         setLiveClauses(template.clauses);
       } else {
@@ -325,6 +338,12 @@ export default function MerchantRentalContract() {
               value={rental.customerName}
               sub={<span className="num">+966{rental.customerMobile}</span>}
             />
+            {/* 20260502132400 — verified through Nafath: the badge, the
+                full identity number and the verified data, as the
+                contract keeps them. */}
+            {verifiedLessee && (
+              <VerifiedLesseeDetails row={verifiedLessee} withNationalId />
+            )}
           </Card>
 
           {/* Key terms */}

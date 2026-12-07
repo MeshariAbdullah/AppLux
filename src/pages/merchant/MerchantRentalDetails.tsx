@@ -32,6 +32,7 @@ import { getInitials } from '@/lib/format/initials';
 import { isRentalFinalized } from '@/lib/format/rentalFinalization';
 import { rentalStatusTone as toneForStatus, rentalStatusLabelKey } from '@/lib/format/statusTones';
 import { useI18n, useT } from '@/lib/i18n';
+import { isNafathVerifiedContract } from '@/lib/identityVerification';
 import { useStore } from '@/lib/store';
 import {
   adaptContractToMerchantRental,
@@ -183,6 +184,10 @@ export default function MerchantRentalDetails() {
   const [resolving, setResolving] = useState<boolean>(() =>
     Boolean(configured && id && !demoRental),
   );
+  // The lessee as verified through Nafath (20260502132400) — shown as
+  // information on this page (the merchant's view of the rental at and
+  // after handover); null on a contract formed with verification off.
+  const [verifiedLesseeName, setVerifiedLesseeName] = useState<string | null>(null);
 
   useEffect(() => {
     if (!configured || !id || demoRental) {
@@ -196,6 +201,7 @@ export default function MerchantRentalDetails() {
     // rental B (Phase 9 follow-up — entity leak fix).
     setLiveRental(null);
     setLiveContractStatus(null);
+    setVerifiedLesseeName(null);
     setDisputeCase(null);
     setDisputeHold(null);
     setResolving(true);
@@ -250,7 +256,13 @@ export default function MerchantRentalDetails() {
         setDisputeHold(holdRow);
       }
       setLiveContractStatus(contract.status);
-      const customerName = customer?.full_name ?? '—';
+      // 20260502132400 — a contract formed by an identity verified
+      // through Nafath names its lessee as Nafath returned it.
+      const verifiedName = isNafathVerifiedContract(contract)
+        ? contract.lessee_legal_name?.trim() || null
+        : null;
+      setVerifiedLesseeName(verifiedName);
+      const customerName = verifiedName ?? customer?.full_name ?? '—';
       // Data-consistency fix: the headline is the REAL invoice item
       // name (same source the customer sees), not a fabricated label.
       const items = await cachedFetch<Awaited<ReturnType<typeof listInvoiceItems>>>(
@@ -703,6 +715,16 @@ export default function MerchantRentalDetails() {
               <div className="mt-0.5 text-[12px] text-ink-500 num truncate" dir="ltr">
                 +966 {rental.customerMobile}
               </div>
+              {/* 20260502132400 — information only at handover: who the
+                  contract's verified party is. No confirmation step. */}
+              {verifiedLesseeName && (
+                <div
+                  data-testid="handover-verified-lessee"
+                  className="mt-1.5 text-[12px] font-semibold text-green-800 leading-relaxed"
+                >
+                  {t('idv.merchant.handoverLine', { name: verifiedLesseeName })}
+                </div>
+              )}
             </div>
             {/* Not shown for a cancelled contract: "awaiting the
                 customer" would read as still in progress. */}

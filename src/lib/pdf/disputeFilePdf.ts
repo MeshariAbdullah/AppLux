@@ -42,6 +42,7 @@ import {
   listInvoiceItems,
 } from '@/lib/supabase';
 import { buildContractFromTemplate } from '@/lib/contractTemplate';
+import { isNafathVerifiedContract } from '@/lib/identityVerification';
 import { caseDescriptionDisplay } from '@/lib/disputeEventLabel';
 
 type TFn = (k: string, v?: Record<string, string | number>) => string;
@@ -265,6 +266,8 @@ export async function exportDisputeFilePdf(ctx: DisputeFileContext): Promise<{ p
           returnDate: contract!.end_date,
           durationDays: Math.max(...items.map((it) => it.rental_days || 0)) || 30,
           branchHours: null,
+          // 20260502132400 — the clause of a Nafath-verified contract.
+          nafathVerified: isNafathVerifiedContract(contract),
         })
       : null;
 

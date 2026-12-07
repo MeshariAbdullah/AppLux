@@ -56,6 +56,8 @@ import type {
 import { logEvent } from '@/lib/observability/log';
 import type { Contract, Invoice, PromissoryNote } from '@/lib/data';
 import { ContractStatusChip } from '@/components/rental/StatusChips';
+import { VerifiedLesseeDetails, verifiedLesseeRows } from '@/components/contract/VerifiedLessee';
+import { isNafathVerifiedContract } from '@/lib/identityVerification';
 import { RentalJourneyTimeline } from '@/components/rental/RentalJourneyTimeline';
 import { ENABLE_PAYMENTS_AND_NOTES } from '@/lib/featureFlags';
 import {
@@ -126,6 +128,9 @@ export default function ContractTracking() {
     lesseeLegalName: string | null;
     lesseeNationalId: string | null;
   } | null>(null);
+  // The contract's lessee as verified through Nafath (20260502132400)
+  // — set only for a contract formed by a verified identity.
+  const [verifiedLessee, setVerifiedLessee] = useState<RentalContractRow | null>(null);
   // PDF export — raw pieces captured at fetch time so the exported
   // document is built from EXACTLY the data this screen renders.
   const [pdfBits, setPdfBits] = useState<{
@@ -203,6 +208,7 @@ export default function ContractTracking() {
         lesseeLegalName: row.lessee_legal_name ?? null,
         lesseeNationalId: row.lessee_national_id ?? null,
       });
+      setVerifiedLessee(isNafathVerifiedContract(row) ? row : null);
 
       let invoiceRow: RentalInvoiceRow | null = null;
       let items: RentalInvoiceItemRow[] = [];
@@ -272,6 +278,9 @@ export default function ContractTracking() {
             returnDate: row.end_date,
             durationDays,
             branchHours,
+            // The clause on the verified party's responsibility is part
+            // of a Nafath-verified contract only.
+            nafathVerified: isNafathVerifiedContract(row),
           }),
         );
         setPdfBits({
@@ -415,6 +424,20 @@ export default function ContractTracking() {
           crNumber: pdfIdentity.crNumber ?? '—',
           fullName: pdfIdentity.fullName ?? '—',
           nationalId: pdfIdentity.nationalId ?? '—',
+          lesseeExtras: isNafathVerifiedContract(row)
+            ? [
+                {
+                  label: t('idv.contract.badge'),
+                  value: row.nafath_verified_at ? fmtPdfDate(row.nafath_verified_at) : '—',
+                  ltr: false,
+                },
+                ...verifiedLesseeRows(row, t, locale).map((r) => ({
+                  label: r.label,
+                  value: r.value,
+                  ltr: r.ltr,
+                })),
+              ]
+            : [],
           itemName: itemName ?? contract?.title ?? '—',
           itemValue: row.original_item_value
             ? fmtPdfCurrency(Number(row.original_item_value))
@@ -824,6 +847,13 @@ export default function ContractTracking() {
                   )
                 }
               />
+              {/* 20260502132400 — verified through Nafath: the badge and
+                  what the contract keeps of the verified identity. */}
+              {verifiedLessee && (
+                <div className="col-span-2">
+                  <VerifiedLesseeDetails row={verifiedLessee} />
+                </div>
+              )}
               <Field
                 label={t('track.contract.startOn')}
                 value={<span className="num">{formatDate(contract.startDate)}</span>}

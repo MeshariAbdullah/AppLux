@@ -132,7 +132,37 @@ type TemplateInputs = {
    *  states the actual hours; otherwise it uses the general "خلال
    *  أوقات عمل التاجر" wording. Never invented. */
   branchHours?: { open: string | null; close: string | null } | null;
+  /** The lessee's identity is (or, for an offer under review with
+   *  identity verification on, will be) verified through Nafath
+   *  (20260502132400): the contract then carries the clause on the
+   *  verified party's responsibility. Absent/false: no such clause —
+   *  contracts formed with verification off read exactly as before. */
+  nafathVerified?: boolean;
 };
+
+/** 20260502132400 (Product Owner, 2026-12-07) — the party verified
+ *  through Nafath answers for the item from handover to return,
+ *  whoever physically collected it. The Arabic sentence is the decided
+ *  wording, verbatim. Part of the contract only when the lessee is
+ *  verified through Nafath. */
+export const NAFATH_RESPONSIBILITY_CLAUSE: ContractClause = {
+  id: 'nafath-responsibility',
+  title: { ar: 'مسؤولية الطرف الموثّق عبر نفاذ', en: 'Responsibility of the party verified through Nafath' },
+  body: {
+    ar: 'الطرف الموثّق عبر نفاذ في هذا العقد مسؤول عن القطعة المؤجرة من لحظة التسليم إلى لحظة الإرجاع، بغض النظر عمّن استلمها فعليًا.',
+    en: 'The party verified through Nafath in this contract is responsible for the rented item from the moment of handover to the moment of return, regardless of who physically collected it.',
+  },
+};
+
+/** The clauses with the Nafath responsibility clause in its place
+ *  (after the cancellation clause, before the promissory-note clause
+ *  when that one exists). Idempotent. */
+export function withNafathResponsibilityClause(clauses: ContractClause[]): ContractClause[] {
+  if (clauses.some((c) => c.id === NAFATH_RESPONSIBILITY_CLAUSE.id)) return clauses;
+  const noteAt = clauses.findIndex((c) => c.id === 'note');
+  if (noteAt === -1) return [...clauses, NAFATH_RESPONSIBILITY_CLAUSE];
+  return [...clauses.slice(0, noteAt), NAFATH_RESPONSIBILITY_CLAUSE, ...clauses.slice(noteAt)];
+}
 
 export type ContractTemplateOutput = {
   clauses: ContractClause[];
@@ -149,6 +179,7 @@ export function buildContractFromTemplate({
   lightDamageFraction,
   lateReturnMultiplier,
   branchHours,
+  nafathVerified,
 }: TemplateInputs): ContractTemplateOutput {
   // Centralized pricing/penalty math + backward compatibility: rows
   // from before 20260502125300 resolve to daily/percentage/multiplier
@@ -300,7 +331,7 @@ export function buildContractFromTemplate({
   ];
 
   return {
-    clauses,
+    clauses: nafathVerified ? withNafathResponsibilityClause(clauses) : clauses,
     damages: {
       nonReturn: totalReplacement,
       partialDamage: lightDamage,

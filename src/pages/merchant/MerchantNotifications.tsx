@@ -17,6 +17,10 @@ import {
   disputeReminderCopyKey,
   movedToLendCopyKey,
 } from '@/lib/disputeDeadline';
+import {
+  offerVerificationNotificationInvoice,
+  offerVerificationNotificationKey,
+} from '@/lib/identityVerification';
 import { formatValidUntil } from '@/lib/offerExpiry';
 import {
   RETURN_NOTIFICATION_TYPES,
@@ -124,6 +128,11 @@ export default function MerchantNotifications() {
   const copyKey = (n: NotificationRow) =>
     n.type === 'offer_issued'
       ? 'offerIssued'
+      : // 20260502132400 — the customer's identity verification was
+        // refused by a rule of acceptance: two wordings, never the
+        // customer's data.
+        n.type === 'offer_verification_rejected'
+        ? offerVerificationNotificationKey(n.metadata)
       : // A cancelled contract (administrator decision) arrives as
         // "contract_closed" with status "cancelled": its own copy —
         // never the closed-rental wording.
@@ -159,6 +168,12 @@ export default function MerchantNotifications() {
     // customer route.
     if (n.case_id) {
       navigate(`/merchant/damages/${n.case_id}`);
+      return;
+    }
+    // A refused identity verification: the offer it is about.
+    if (n.type === 'offer_verification_rejected') {
+      const offerId = offerVerificationNotificationInvoice(n.invoice_id, n.metadata);
+      if (offerId) navigate(`/merchant/approvals/${offerId}`);
       return;
     }
     // A held amount (released / a request): the rental's page.

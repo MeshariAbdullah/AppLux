@@ -272,6 +272,14 @@ export default function AdminHome() {
       to: '/admin/hold-requests',
       tone: 'bg-lavender-50 text-lavender-700 ring-lavender-200',
     },
+    // 20260502132400 — identity verifications through Nafath
+    {
+      title: t('admin.home.modules.identityVerifications'),
+      desc: t('admin.home.modules.identityVerificationsDesc'),
+      icon: <ShieldIcon size={18} />,
+      to: '/admin/identity-verifications',
+      tone: 'bg-canvas-100 text-ink-700 ring-canvas-200',
+    },
     {
       title: t('admin.home.modules.pendingContracts'),
       desc: t('admin.home.modules.pendingContractsDesc'),

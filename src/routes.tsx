@@ -77,6 +77,9 @@ const DisputeDetails = lazyWithReload(() => import('@/pages/DisputeDetails'));
 const MyDisputes = lazyWithReload(() => import('@/pages/MyDisputes'));
 const NoteTracking = lazyWithReload(() => import('@/pages/NoteTracking'));
 const Diagnostics = lazyWithReload(() => import('@/pages/Diagnostics'));
+// 20260502132400 — the Nafath simulator's page (staging only; the page
+// itself renders only when the server's switch says 'simulator').
+const NafathSimulator = lazyWithReload(() => import('@/pages/sim/NafathSimulator'));
 const Nafath = lazyWithReload(() => import('@/pages/auth/Nafath'));
 const RegisterSuccess = lazyWithReload(() => import('@/pages/auth/RegisterSuccess'));
 const ForgotPassword = lazyWithReload(() => import('@/pages/auth/ForgotPassword'));
@@ -115,6 +118,9 @@ const AdminCases = lazyWithReload(() => import('@/pages/admin/AdminCases'));
 const AdminCaseDetails = lazyWithReload(() => import('@/pages/admin/AdminCaseDetails'));
 const AdminHoldRequests = lazyWithReload(() => import('@/pages/admin/AdminHoldRequests'));
 const AdminHoldRequestDetails = lazyWithReload(() => import('@/pages/admin/AdminHoldRequestDetails'));
+const AdminIdentityVerifications = lazyWithReload(
+  () => import('@/pages/admin/AdminIdentityVerifications'),
+);
 const AdminPendingContracts = lazyWithReload(
   () => import('@/pages/admin/AdminPendingContracts'),
 );
@@ -527,6 +533,16 @@ export function AppRoutes() {
             </RequireRole>
           }
         />
+        {/* 20260502132400 — identity verifications through Nafath: the
+            monthly counter, the log, and the evidence of consent. */}
+        <Route
+          path="/admin/identity-verifications"
+          element={
+            <RequireRole role="admin" fallback="/welcome">
+              <AdminIdentityVerifications />
+            </RequireRole>
+          }
+        />
         {/* Legacy deep links (:kind carried no data) — the component
             redirects them to the canonical /admin/cases/:id. */}
         <Route
@@ -628,6 +644,13 @@ export function AppRoutes() {
           connectivity subset, signed-in users additionally see their
           role. The page itself enforces that split. */}
       <Route path="/diagnostics" element={<Diagnostics />} />
+
+      {/* 20260502132400 — the identity-verification SIMULATOR's page.
+          Always registered; it renders only when the server's switch is
+          'simulator' (staging) and says «غير متاح» otherwise. Outside
+          every layout on purpose: it must look nothing like the app's
+          verification step, and nothing like Nafath. */}
+      <Route path="/sim/nafath" element={<NafathSimulator />} />
 
       {/* Catch-all. In business mode every unregistered path (all
           customer/admin URLs included) funnels through '/' →

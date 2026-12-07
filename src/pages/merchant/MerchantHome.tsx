@@ -14,6 +14,7 @@ import {
 import { getInitials } from '@/lib/format/initials';
 import { logEvent } from '@/lib/observability/log';
 import { useI18n, useT } from '@/lib/i18n';
+import { useMerchantOfferVerification } from '@/lib/useMerchantOfferVerification';
 import { useStore } from '@/lib/store';
 import type { MerchantRental } from '@/lib/data';
 import {
@@ -270,6 +271,11 @@ export default function MerchantHome() {
     meta: ReactNode;
     to: string;
   };
+  // 20260502132400 — offers waiting for (or refused by) the customer's
+  // identity verification through Nafath: one batched call.
+  const offerVerification = useMerchantOfferVerification(
+    supabaseAuth.configured ? (issuedInvoices ?? []).map((inv) => inv.id) : [],
+  );
   const feed = useMemo<FeedItem[]>(() => {
     const items: FeedItem[] = [];
     for (const r of merchantRentals.filter((x) => x.status === 'overdue')) {
@@ -290,11 +296,17 @@ export default function MerchantHome() {
     }
     if (supabaseAuth.configured) {
       for (const inv of issuedInvoices ?? []) {
+        const v = offerVerification.get(inv.id)?.status;
         items.push({
           key: `inv-${inv.id}`,
           title: t('merchant.home.feed.offerTitle', { ref: inv.invoice_number }),
-          chipLabel: t('journey.stages.review'),
-          chipTone: 'warn',
+          chipLabel:
+            v === 'awaiting'
+              ? t('idv.merchant.awaitingChip')
+              : v === 'rejected'
+                ? t('idv.merchant.rejectedChip')
+                : t('journey.stages.review'),
+          chipTone: v === 'rejected' ? 'danger' : 'warn',
           meta: (
             <>
               {t('merchant.home.feed.sentAt', {
@@ -360,6 +372,7 @@ export default function MerchantHome() {
     merchantApprovals,
     openDamageCount,
     supabaseAuth.configured,
+    offerVerification,
     t,
     formatDate,
   ]);

@@ -27,6 +27,9 @@ import {
 } from '@/lib/supabase';
 import { getInitials } from '@/lib/format/initials';
 import type { MerchantApproval, MerchantApprovalStage } from '@/lib/data';
+import { OfferVerificationChip } from '@/components/merchant/OfferVerificationChip';
+import { useMerchantOfferVerification } from '@/lib/useMerchantOfferVerification';
+import type { MerchantOfferVerification } from '@/lib/identityVerification';
 
 function toneForStage(stage: MerchantApprovalStage): StatusTone {
   if (stage === 'awaiting-nafith') return 'gold';
@@ -98,6 +101,10 @@ export default function MerchantApprovals() {
   }, [configured, session?.user?.id]);
 
   const merchantApprovals = liveApprovals ?? demoApprovals;
+  // 20260502132400 — which of these offers wait for the customer's
+  // identity verification, or were refused by it (one batched call;
+  // none with verification off).
+  const verification = useMerchantOfferVerification((liveApprovals ?? []).map((a) => a.id));
   return (
     <>
       <Header title={t('merchant.approvals.title')} showBack />
@@ -118,7 +125,7 @@ export default function MerchantApprovals() {
           ) : (
             <div className="space-y-2.5">
               {merchantApprovals.map((a) => (
-                <ApprovalCard key={a.id} approval={a} />
+                <ApprovalCard key={a.id} approval={a} verification={verification.get(a.id) ?? null} />
               ))}
             </div>
           )}
@@ -128,7 +135,13 @@ export default function MerchantApprovals() {
   );
 }
 
-function ApprovalCard({ approval }: { approval: MerchantApproval }) {
+function ApprovalCard({
+  approval,
+  verification,
+}: {
+  approval: MerchantApproval;
+  verification: MerchantOfferVerification | null;
+}) {
   const t = useT();
   const { formatCurrency, formatDate } = useI18n();
   const tone = toneForStage(approval.stage);
@@ -154,13 +167,17 @@ function ApprovalCard({ approval }: { approval: MerchantApproval }) {
             {approval.item}
           </div>
         </div>
-        <StatusChip
-          size="sm"
-          tone={tone}
-          dot={false}
-          icon={icon}
-          label={t(`merchant.approvals.stage.${approval.stage}`)}
-        />
+        {verification && (verification.status === 'awaiting' || verification.status === 'rejected') ? (
+          <OfferVerificationChip verification={verification} />
+        ) : (
+          <StatusChip
+            size="sm"
+            tone={tone}
+            dot={false}
+            icon={icon}
+            label={t(`merchant.approvals.stage.${approval.stage}`)}
+          />
+        )}
       </div>
 
       <div className="grid grid-cols-2 gap-3 text-[11.5px]">

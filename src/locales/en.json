@@ -135,7 +135,11 @@
     "disputeHoldNotHeld": "No amount is held on this rental, or it was already released.",
     "disputeHoldRequestOpen": "A request to update the dispute on this rental is already with Lend. Wait for its decision before filing a new one.",
     "disputeHoldRequestIncomplete": "Write a clear description (at least 10 characters) and attach at least one document you uploaded for this rental.",
-    "disputeHoldRequestStep": "This request is no longer awaiting this step (the answer period may have ended and it returned to Lend, or a decision was made)."
+    "disputeHoldRequestStep": "This request is no longer awaiting this step (the answer period may have ended and it returned to Lend, or a decision was made).",
+    "identityVerificationRequired": "Accepting the offer requires identity verification through Nafath. Try again.",
+    "nafathConsentChanged": "The consent text has changed. Read the current text and agree to it to continue.",
+    "nafathTooManyAttempts": "You have reached the maximum number of verification attempts for this offer. The merchant can issue a new offer.",
+    "nafathNoAttempt": "There is no matching verification attempt."
   },
   "suspension": {
     "banner": {
@@ -957,6 +961,14 @@
     "dispute_hold_request_forwarded_respond": {
       "title": "Your answer is needed on a request to update the dispute",
       "body": "Lend sent you the other party's request to update the dispute. You have until {deadline} to answer with your statement and documents; if you do not, the request returns to Lend to decide on what it has."
+    },
+    "offer_verification_rejected": {
+      "title": "The offer was not accepted",
+      "body": "The offer was not accepted: the customer does not meet the contracting conditions."
+    },
+    "offer_verification_rejected_residency": {
+      "title": "The offer was not accepted",
+      "body": "The offer was not accepted: the customer's residence permit expires before the end of the rental period. You can issue an offer with a shorter period."
     },
     "dispute_hold_request_reminder": {
       "title": "Reminder: your answer to the request to update the dispute",
@@ -2840,7 +2852,9 @@
         "pendingContracts": "Pending contracts",
         "pendingContractsDesc": "Late activation and cancellation decisions.",
         "holdRequests": "Dispute update requests",
-        "holdRequestsDesc": "Requests to release amounts held after \"Ended in dispute\""
+        "holdRequestsDesc": "Requests to release amounts held after \"Ended in dispute\"",
+        "identityVerifications": "Identity verifications",
+        "identityVerificationsDesc": "The monthly Nafath counter, the log of attempts, and the evidence of consent"
       },
       "footerNote": {
         "title": "Operations only",
@@ -4431,6 +4445,185 @@
       "documentRequired": "At least one document is required.",
       "textTooShort": "Write at least {min} characters.",
       "never": "The amount is released only by the merchant's confirmation of a settlement or by a decision of Lend."
+    }
+  },
+  "idv": {
+    "consent": {
+      "title": "Identity verification through Nafath",
+      "intro": "Before the contract is completed we verify your identity through Nafath. We go to Nafath only after you agree.",
+      "sharedTitle": "What is shared with Lend, and why?",
+      "shared": {
+        "name": "Name",
+        "nationalId": "Identity number",
+        "dateOfBirth": "Date of birth",
+        "idExpiry": "Expiry date of the identity card or residence permit",
+        "nationality": "Nationality"
+      },
+      "sharedWhy": "To complete this contract only.",
+      "privacyLink": "Privacy policy",
+      "continueCta": "I agree — continue to Nafath",
+      "backCta": "Back"
+    },
+    "privacy": {
+      "paragraph": "Nafath data: when you accept a rental offer, Lend verifies your identity through the Nafath service after your explicit consent. We receive from Nafath your name, identity number, date of birth, the expiry date of your identity card or residence permit, and your nationality, and we use them only to complete and document the rental contract. We do not use them for any other purpose, we keep nothing of the Nafath data beyond what the contract requires, and we keep a record of your consent and its time."
+    },
+    "waiting": {
+      "title": "Waiting for the verification to be completed in Nafath",
+      "body": "Complete the verification in Nafath, then come back to this page. The contract is formed once the verification succeeds.",
+      "timeLeft": "Time left:",
+      "checkNowCta": "I have verified — continue",
+      "pushHint": "Open the Nafath application and choose this number",
+      "notYet": "The verification in Nafath is not completed yet.",
+      "checkFailed": "The verification status could not be read right now. Try again.",
+      "openSimulatorCta": "Open the Nafath simulator (staging)"
+    },
+    "retryCta": "Try again",
+    "verifiedNotice": "Your identity was verified through Nafath and the contract was formed",
+    "result": {
+      "title": "The offer was not accepted",
+      "titleOfferEnded": "The offer is no longer available",
+      "visitor": "The contract cannot be completed with a visitor identity. Contracting is available to citizens and residents only.",
+      "under18": "The contract cannot be completed: the lessee must be at least 18 years old.",
+      "residencyExpires": "The contract cannot be completed: your residence permit expires before the end of the rental period. The merchant can issue an offer with a shorter period.",
+      "identityDiffers": "The identity you verified with differs from the identity linked to this account. Only a verification with the same identity is accepted.",
+      "identityOtherAccount": "This identity is linked to another Lend account.",
+      "declined": "The verification in Nafath was not completed. The offer stays available until it expires and you can try again.",
+      "expired": "The verification period ended before it was completed. The offer stays available until it expires and you can try again.",
+      "failed": "The verification could not be done right now. The offer stays available until it expires and you can try again.",
+      "acceptanceRefused": "The acceptance could not be completed.",
+      "backToOfferCta": "Back to the offer"
+    },
+    "errors": {
+      "cannotStart": "The verification cannot be started right now. Try again.",
+      "unavailable": "The verification service is not available right now. Try again later."
+    },
+    "review": {
+      "fromNafath": "Recorded from Nafath after verification",
+      "partyHint": "Your name and identity number are recorded in the contract as Nafath returns them, after your consent and the verification.",
+      "confirmHint": "After you press, you go to the step of verifying your identity through Nafath. No contract is formed before the verification succeeds."
+    },
+    "merchant": {
+      "sessionLine": "You are not asked for the customer's identity number. The customer verifies their identity through Nafath when accepting the offer, and their name and identity number are recorded in the contract from Nafath.",
+      "configUnavailable": "The offer-issuance settings could not be loaded right now. Try again.",
+      "retryConfig": "Try again",
+      "awaitingChip": "Awaiting verification",
+      "awaitingHint": "The customer started verifying their identity through Nafath and has not completed it yet. The offer stays available until it expires.",
+      "rejectedChip": "Offer not accepted",
+      "rejectedNotEligible": "The offer was not accepted: the customer does not meet the contracting conditions.",
+      "rejectedResidency": "The offer was not accepted: the customer's residence permit expires before the end of the rental period. You can issue an offer with a shorter period.",
+      "handoverLine": "Lessee verified through Nafath: {name}"
+    },
+    "contract": {
+      "badge": "Verified through Nafath",
+      "nameEn": "Name in English",
+      "nationalId": "Identity number",
+      "dateOfBirth": "Date of birth",
+      "idExpiry": "Identity expiry date",
+      "residencyExpiry": "Residence permit expiry date",
+      "nationality": "Nationality"
+    }
+  },
+  "nafathSim": {
+    "banner": "Nafath simulator — staging only — fictional identities",
+    "title": "Simulated identity verification",
+    "intro": "This page is not Nafath. It simulates Nafath's answer for trials on staging; no real identity is used here.",
+    "unavailable": "Not available",
+    "unavailableBody": "The Nafath simulator works on staging only.",
+    "missingAttempt": "There is no verification attempt to simulate.",
+    "personaTitle": "Choose a fictional identity",
+    "outcomeTitle": "Choose the simulated outcome",
+    "action": {
+      "approve": "Approve",
+      "approve_duplicate": "Approve, with the notification sent twice",
+      "decline": "Decline",
+      "no_answer": "No answer (time out)"
+    },
+    "persona": {
+      "adultCitizen": "Adult citizen (fictional)",
+      "minorCitizen": "17-year-old citizen (fictional)",
+      "residentValid": "Resident with a valid permit (fictional)",
+      "residentExpiring": "Resident whose permit ends before the rental ends (fictional)",
+      "visitor": "Visitor (fictional)",
+      "secondIdentity": "A second identity for an account bound to another one (fictional)"
+    },
+    "loadFailed": "The fictional identities could not be loaded. Try again.",
+    "reload": "Reload",
+    "actionFailed": "The simulation could not be run. Try again.",
+    "footer": "Simulation only — no connection to Nafath and no real data.",
+    "backCta": "Back to the offer without choosing"
+  },
+  "adminIdentity": {
+    "title": "Identity verifications",
+    "intro": "The counter of verification attempts through Nafath, their monthly log, and the evidence of a customer's consent.",
+    "month": "Month",
+    "loadFailed": "The data could not be loaded. Try again.",
+    "report": {
+      "title": "Monthly report",
+      "empty": "No verification attempts in this month.",
+      "mode": "Mode",
+      "attempts": "Attempts",
+      "providerVerified": "Verified at Nafath (compare with Elm's invoice)",
+      "contractsFormed": "Contracts formed",
+      "rejectedByRule": "Refused by a rule",
+      "declined": "Declined by the customer",
+      "expired": "Timed out",
+      "failed": "Failed",
+      "abandoned": "Abandoned",
+      "inProgress": "In progress"
+    },
+    "mode": {
+      "simulator": "Simulator",
+      "live": "Nafath",
+      "off": "Off"
+    },
+    "log": {
+      "title": "Log of the month",
+      "empty": "No attempts recorded in this month.",
+      "download": "Download the log (CSV)",
+      "startedAt": "Started",
+      "completedAt": "Ended",
+      "customer": "Customer ID",
+      "offer": "Offer",
+      "attemptNo": "Attempt no.",
+      "status": "Status",
+      "reason": "Reason",
+      "providerVerified": "Verified at Nafath",
+      "callbacks": "Notifications received",
+      "contract": "Contract",
+      "method": "Method",
+      "yes": "Yes",
+      "no": "No"
+    },
+    "status": {
+      "started": "In progress",
+      "verified": "Contract formed",
+      "rejected": "Refused by a rule",
+      "declined": "Declined by the customer",
+      "expired": "Timed out",
+      "failed": "Failed",
+      "abandoned": "Abandoned"
+    },
+    "evidence": {
+      "title": "Evidence of consent",
+      "intro": "Enter the customer's ID or the offer number to extract the recorded consents: the time, the text version, and the text as shown.",
+      "customerLabel": "Customer ID",
+      "offerLabel": "Offer number",
+      "search": "Extract",
+      "needOne": "Enter the customer's ID or the offer number.",
+      "badCustomer": "The customer ID is not valid.",
+      "offerNotFound": "No offer was found with this number.",
+      "empty": "No consents recorded.",
+      "print": "Print",
+      "download": "Download the evidence (CSV)",
+      "customer": "Customer",
+      "mobile": "Mobile",
+      "offer": "Offer",
+      "time": "Time of consent",
+      "version": "Text version",
+      "language": "Language",
+      "text": "The text agreed to",
+      "outcome": "The attempt ended in",
+      "contract": "Contract"
     }
   }
 }
