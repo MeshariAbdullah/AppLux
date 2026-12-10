@@ -21,6 +21,9 @@ import {
   type FullNameIssue,
 } from '@/lib/validation/customer';
 import { cn } from '@/lib/cn';
+import { CUSTOMER_REGISTRATION_DRAFT, formDraftKey } from '@/lib/formDraft';
+import { useFormDraft } from '@/lib/useFormDraft';
+import { DraftRestoredNote } from '@/components/system/DraftRestoredNote';
 import { ArrowIcon, BadgeCheckIcon } from '@/components/icons';
 import {
   isMisconfiguredProduction,
@@ -391,6 +394,18 @@ function SupabaseRegister() {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  // Local draft (Product Owner, 2026-12-10): the name, e-mail and mobile
+  // typed survive leaving the app. Never the password or a code.
+  const regDraft = useFormDraft({
+    spec: CUSTOMER_REGISTRATION_DRAFT,
+    key: formDraftKey(CUSTOMER_REGISTRATION_DRAFT.form, 'anonymous'),
+    values: { fullName, email, mobile },
+    onRestore: (d) => {
+      if (typeof d.fullName === 'string') setFullName(d.fullName);
+      if (typeof d.email === 'string') setEmail(d.email);
+      if (typeof d.mobile === 'string') setMobile(d.mobile);
+    },
+  });
   const [errors, setErrors] = useState<{
     fullName?: string;
     mobile?: string;
@@ -408,8 +423,11 @@ function SupabaseRegister() {
   // the race. RootRedirect (routes.tsx) owns role routing from '/'.
   useEffect(() => {
     if (configured && status === 'authenticated') {
+      regDraft.clear();
       navigate('/', { replace: true });
     }
+    // regDraft.clear is stable per key
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [configured, status, navigate]);
 
   // Live validation — the user sees an inline error the moment they
@@ -668,6 +686,7 @@ function SupabaseRegister() {
         // unconfirmed account (or an existing UNCONFIRMED one, for
         // which Supabase re-sends the code — the OTP screen is correct
         // in both cases). Only then continue to the OTP screen.
+        regDraft.clear();
         navigate('/auth/verify-email', {
           replace: true,
           state: { email: emailCheck.kind === 'valid' ? emailCheck.canonical : email.trim() },
@@ -720,6 +739,7 @@ function SupabaseRegister() {
         </div>
 
         <form className="mt-5 space-y-4" onSubmit={onSubmit} noValidate>
+          {regDraft.restored && <DraftRestoredNote onDismiss={regDraft.dismissRestored} />}
           <FormField label={t('register.fullName')} required error={errors.fullName}>
             <Input
               placeholder={t('register.fullNamePh')}

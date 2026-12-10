@@ -324,22 +324,20 @@ export function withdrawDecisionAvailability(input: AdminWorkflowInput): Availab
   return yes;
 }
 
-/** Rejecting an open decision: an administrator other than the opener. */
+/** Rejecting an open decision: any impartial administrator, the one who
+ *  opened it included (one administrator is enough — Product Owner,
+ *  2026-12-10; 20260502132500). */
 export function rejectDecisionAvailability(input: AdminWorkflowInput): Availability {
   const base = adminBase(input);
   if (base) return base;
   if (!input.openDecision) return no('pendingWorkflows.unavailable.noOpenDecision');
-  if (input.openDecision.opened_by === input.adminId) {
-    return no('pendingWorkflows.unavailable.openerCannotReject');
-  }
   return yes;
 }
 
-/** Approving an open decision — the contract is cancelled.
- *    not_handed_over            a SECOND administrator, never the opener
- *    handed_over_and_returned   one impartial administrator; the opener
- *                               may approve (the finding rests on the
- *                               merchant's confirmed return) */
+/** Approving an open decision — the contract is cancelled. One impartial
+ *  administrator, the one who opened it included, for both findings
+ *  (Product Owner, 2026-12-10; 20260502132500). Every step is recorded
+ *  with the administrator, the time and the reason. */
 export function approveDecisionAvailability(
   input: AdminWorkflowInput,
   now: Date = new Date(),
@@ -350,12 +348,6 @@ export function approveDecisionAvailability(
   if (input.status !== 'pending') return no('pendingWorkflows.unavailable.notPending');
   if (derivePendingPhase(input, now) !== 'expired') {
     return no('pendingWorkflows.unavailable.deadlineNotPassed');
-  }
-  if (
-    input.openDecision.finding === 'not_handed_over' &&
-    input.openDecision.opened_by === input.adminId
-  ) {
-    return no('pendingWorkflows.unavailable.secondAdministratorRequired');
   }
   if (input.openDecision.finding === 'handed_over_and_returned' && !input.returnConfirmed) {
     return no('pendingWorkflows.unavailable.needsReturnConfirmation');
@@ -464,9 +456,11 @@ export function adminQueueBucketTone(bucket: AdminQueueBucket): Tone {
   }
 }
 
-/** How many administrators a finding needs, for the explanatory line. */
-export function administratorsRequired(finding: CancellationFinding): 1 | 2 {
-  return finding === 'not_handed_over' ? 2 : 1;
+/** How many administrators a finding needs, for the explanatory line:
+ *  one, for every finding, since 20260502132500 (Product Owner,
+ *  2026-12-10). Wider governance is deferred. */
+export function administratorsRequired(_finding: CancellationFinding): 1 {
+  return 1;
 }
 
 // ---------------------------------------------------------------------
@@ -648,14 +642,14 @@ const OP_ERROR_KEYS: Record<PendingWorkflowOp, Record<string, string>> = {
   rejectDecision: {
     P0020: `${E}.decisionNotFound`,
     P0184: `${E}.decisionNotOpen`,
-    // the same code as "is a party": the opener reviews nothing of their own
-    P0183: `${E}.openerOrParty`,
+    // since 20260502132500 P0183 means only: the administrator is a party
+    P0183: `${E}.adminIsParty`,
   },
   approveDecision: {
     P0020: `${E}.decisionNotFound`,
     P0184: `${E}.decisionNotOpen`,
     P0176: `${E}.contractNoLongerPending`,
-    P0183: `${E}.secondAdministratorOrParty`,
+    P0183: `${E}.adminIsParty`,
     P0186: `${E}.returnEvidenceChanged`,
     P0178: `${E}.handoverContradictsFinding`,
     P0179: `${E}.findingBasisMissing`,

@@ -38,6 +38,9 @@ import {
 import { classifyMerchantSignup } from '@/lib/auth/merchantSignupOutcome';
 import { useAvailability } from '@/lib/auth/useAvailability';
 import { cn } from '@/lib/cn';
+import { formDraftKey, MERCHANT_REGISTRATION_DRAFT } from '@/lib/formDraft';
+import { useFormDraft } from '@/lib/useFormDraft';
+import { DraftRestoredNote } from '@/components/system/DraftRestoredNote';
 import {
   ArrowIcon,
   BuildingIcon,
@@ -176,6 +179,73 @@ export default function MerchantRegister() {
   const [verifyingOtp, setVerifyingOtp] = useState(false);
   const verifyingOtpRef = useRef(false);
   const [resent, setResent] = useState(false);
+
+  // Local draft (Product Owner, 2026-12-10): the application being typed
+  // survives leaving the app — every field and the step. Never the
+  // password, its confirmation, a code or the uploaded document: a
+  // restored application starts again at the credentials step (the
+  // password is asked again) and the document is uploaded again.
+  const appDraft = useFormDraft({
+    spec: MERCHANT_REGISTRATION_DRAFT,
+    key: formDraftKey(MERCHANT_REGISTRATION_DRAFT.form, 'anonymous'),
+    values:
+      submitted || awaitingConfirmation
+        ? null
+        : {
+            step,
+            email: values.email,
+            companyName: values.companyName,
+            unifiedNumber: values.unifiedNumber,
+            categories: JSON.stringify(values.categories),
+            authorizedName: values.authorizedName,
+            authorizedId: values.authorizedId,
+            contactMobile: values.contactMobile,
+            contactEmail: values.contactEmail,
+            branches: JSON.stringify(
+              values.branches.map(({ name, city, address, phone, mapUrl }) => ({ name, city, address, phone, mapUrl })),
+            ),
+            consent: values.consent,
+          },
+    pristine: {
+      step: 0,
+      categories: '[]',
+      branches: JSON.stringify([{ name: '', city: '', address: '', phone: '', mapUrl: '' }]),
+      consent: false,
+    },
+    onRestore: (d) => {
+      const str = (k: string) => (typeof d[k] === 'string' ? (d[k] as string) : '');
+      const parseList = <T,>(k: string, ok: (x: unknown) => x is T): T[] | null => {
+        try {
+          const v = JSON.parse(str(k) || 'null');
+          return Array.isArray(v) && v.every(ok) ? v : null;
+        } catch {
+          return null;
+        }
+      };
+      const categories = parseList('categories', (x): x is string => typeof x === 'string');
+      const branches = parseList(
+        'branches',
+        (x): x is Omit<BranchDraft, 'key'> =>
+          !!x && typeof x === 'object' &&
+          ['name', 'city', 'address', 'phone', 'mapUrl'].every((f) => typeof (x as Record<string, unknown>)[f] === 'string'),
+      );
+      setValues((v) => ({
+        ...v,
+        email: str('email'),
+        companyName: str('companyName'),
+        unifiedNumber: str('unifiedNumber'),
+        categories: categories ?? v.categories,
+        authorizedName: str('authorizedName'),
+        authorizedId: str('authorizedId'),
+        contactMobile: str('contactMobile'),
+        contactEmail: str('contactEmail'),
+        branches: branches && branches.length ? branches.map((b) => ({ ...newBranch(), ...b })) : v.branches,
+        consent: d.consent === true,
+      }));
+      // The password is never kept: back to the credentials step.
+      setStep(0);
+    },
+  });
 
   // Shared server-authoritative availability (email + Unified Number),
   // cached per normalized value; demo mode resolves 'ok'. The Next button
@@ -932,6 +1002,7 @@ export default function MerchantRegister() {
             noValidate
           >
             <div className="space-y-4">
+          {appDraft.restored && step === 0 && <DraftRestoredNote withFiles onDismiss={appDraft.dismissRestored} />}
           {step === 0 && (
             <>
               <FormField

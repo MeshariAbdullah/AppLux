@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { DISPUTE_OBJECTION_DRAFT, DISPUTE_PROPOSAL_DRAFT, formDraftKey } from '@/lib/formDraft';
+import { useFormDraft } from '@/lib/useFormDraft';
+import { DraftRestoredNote } from '@/components/system/DraftRestoredNote';
 import { DetailLayout, Header, Screen } from '@/components/layout';
 import {
   Button,
@@ -427,6 +430,7 @@ export default function DisputeDetails() {
 
           {kase.dispute_phase === 'direct_settlement' && (
             <DirectSettlementPanel
+              caseId={kase.id}
               t={t}
               busy={busy}
               formatCurrency={formatCurrency}
@@ -637,6 +641,19 @@ function AwaitingPanel({
   const [reason, setReason] = useState('');
   const [reasonTouched, setReasonTouched] = useState(false);
   const [photos, setPhotos] = useState<ObjEvidence[]>([]);
+  // Local draft (Product Owner, 2026-12-10): the objection being written
+  // survives leaving the app; the photos are files and are not kept.
+  const draftUserId = useSupabaseAuth().session?.user?.id ?? 'demo';
+  const objectionDraft = useFormDraft({
+    spec: DISPUTE_OBJECTION_DRAFT,
+    key: formDraftKey(DISPUTE_OBJECTION_DRAFT.form, draftUserId, kase.id),
+    values: { reason, formOpen: objectOpen },
+    pristine: { formOpen: false },
+    onRestore: (d) => {
+      if (typeof d.reason === 'string') setReason(d.reason);
+      if (d.formOpen === true) setObjectOpen(true);
+    },
+  });
   const [processing, setProcessing] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const { locale } = useI18n();
@@ -740,6 +757,7 @@ function AwaitingPanel({
 
       {deadlineState !== 'expired' && objectOpen && (
         <div className="space-y-3.5">
+          {objectionDraft.restored && <DraftRestoredNote withFiles onDismiss={objectionDraft.dismissRestored} />}
           <div className="text-[13.5px] font-semibold text-ink-900">
             {t('disputes.await.objectForm.title')}
           </div>
@@ -819,7 +837,10 @@ function AwaitingPanel({
             disabled={busy || !reasonValid || processing}
             onClick={() => {
               setReasonTouched(true);
-              if (reasonValid) onObject(reason.trim(), photos);
+              if (reasonValid) {
+                objectionDraft.clear();
+                onObject(reason.trim(), photos);
+              }
             }}
           >
             {t('disputes.await.objectForm.submit')}
@@ -923,6 +944,7 @@ function DirectSettlementPanel({
   directProposals,
   pendingDirect,
   usedRounds,
+  caseId,
   onSubmit,
   onRespond,
 }: {
@@ -937,12 +959,24 @@ function DirectSettlementPanel({
   directProposals: DisputeProposalWithResponses[];
   pendingDirect: DisputeProposalWithResponses | null;
   usedRounds: number;
+  caseId: string;
   onSubmit: (amount: number, note: string) => void;
   onRespond: (proposalId: string, accept: boolean) => void;
 }) {
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState('');
   const [rejectOpen, setRejectOpen] = useState(false);
+  // Local draft: a proposal being written survives leaving the app.
+  const draftUserId = useSupabaseAuth().session?.user?.id ?? 'demo';
+  const proposalDraft = useFormDraft({
+    spec: DISPUTE_PROPOSAL_DRAFT,
+    key: formDraftKey(DISPUTE_PROPOSAL_DRAFT.form, draftUserId, caseId),
+    values: { amount, note },
+    onRestore: (d) => {
+      if (typeof d.amount === 'string') setAmount(d.amount);
+      if (typeof d.note === 'string') setNote(d.note);
+    },
+  });
 
   const pendingFromMerchant = pendingDirect?.proposed_by_party === 'merchant';
   const pendingFromMe = pendingDirect?.proposed_by_party === 'customer';
@@ -1066,7 +1100,10 @@ function DirectSettlementPanel({
             block
             loading={busy}
             disabled={busy || !amountValid}
-            onClick={() => onSubmit(amountValue, note.trim())}
+            onClick={() => {
+              proposalDraft.clear();
+              onSubmit(amountValue, note.trim());
+            }}
           >
             {t('disputes.settlement.submit')}
           </Button>

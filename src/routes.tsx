@@ -207,7 +207,9 @@ function RootRedirect() {
   if (status !== 'authenticated') {
     return <Navigate to={BUSINESS_PORTAL ? '/merchant/welcome' : '/welcome'} replace />;
   }
-  if (profileLoading) return <RouteSpinner />;
+  // Only while no profile is loaded: a background refresh of the
+  // profile on screen keeps the page (see RequireRole).
+  if (profileLoading && !profile) return <RouteSpinner />;
   if (profileError) {
     return <ProfileLoadError onRetry={refresh} onSignOut={signOut} />;
   }

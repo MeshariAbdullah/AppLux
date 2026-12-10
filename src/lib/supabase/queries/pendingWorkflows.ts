@@ -136,9 +136,10 @@ export async function adminRejectPendingCancellationDecision(
   if (error) throw error;
 }
 
-/** 6 — Approval: the contract becomes cancelled. "Not handed over" needs
- *  a second administrator; "handed over and returned" one impartial
- *  administrator. The shareable reason is what the two parties read. */
+/** 6 — Approval: the contract becomes cancelled. One impartial
+ *  administrator for both findings, the one who opened the decision
+ *  included (20260502132500). The shareable reason is what the two
+ *  parties read. */
 export async function adminCancelExpiredPendingContract(input: {
   decisionId: string;
   shareableReason: string;

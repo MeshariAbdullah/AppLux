@@ -6,6 +6,10 @@ import { translateError, withSupportId } from '@/lib/errors';
 import { formatValidUntil } from '@/lib/offerExpiry';
 import { logEvent } from '@/lib/observability/log';
 import { useSensitiveFlow } from '@/lib/session/flowGuard';
+import { useSupabaseAuth } from '@/lib/supabase';
+import { formDraftKey, HOLD_ANSWER_DRAFT, HOLD_REQUEST_DRAFT, type FormDraftSpec } from '@/lib/formDraft';
+import { readFormDraft, useFormDraft } from '@/lib/useFormDraft';
+import { DraftRestoredNote } from '@/components/system/DraftRestoredNote';
 import {
   DISPUTE_DOCUMENTS_MAX,
   DISPUTE_TEXT_MAX,
@@ -66,7 +70,12 @@ export function DisputeHoldPanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [releaseOpen, setReleaseOpen] = useState(false);
-  const [formOpen, setFormOpen] = useState(false);
+  // A request being written survives leaving the app (local draft of its
+  // description; the documents are files and are not kept): the form
+  // opens again with it.
+  const draftUserId = useSupabaseAuth().session?.user?.id ?? 'demo';
+  const requestDraftKey = formDraftKey(HOLD_REQUEST_DRAFT.form, draftUserId, contractId);
+  const [formOpen, setFormOpen] = useState(() => readFormDraft(HOLD_REQUEST_DRAFT, requestDraftKey) !== null);
   useSensitiveFlow(busy);
 
   const loadRequests = useCallback(async () => {
@@ -191,6 +200,8 @@ export function DisputeHoldPanel({
           submitLabel={t('disputeHold.request.submit')}
           cancelLabel={t('disputeHold.request.cancel')}
           busy={busy}
+          draftSpec={HOLD_REQUEST_DRAFT}
+          draftKey={requestDraftKey}
           onCancel={() => setFormOpen(false)}
           onSubmit={async (text, files) => {
             const ok = await run('submit_dispute_hold_request', async () => {
@@ -213,6 +224,7 @@ export function DisputeHoldPanel({
           request={r}
           formatDate={formatDate}
           busy={busy}
+          draftUserId={draftUserId}
           onAnswer={(text, files) =>
             run('respond_to_dispute_hold_request', async () => {
               const docs = [];
@@ -233,6 +245,7 @@ function RequestCard({
   request: r,
   formatDate,
   busy,
+  draftUserId,
   onAnswer,
 }: {
   t: T;
@@ -241,6 +254,7 @@ function RequestCard({
   request: DisputeHoldRequestWithDocuments;
   formatDate: (d: string) => string;
   busy: boolean;
+  draftUserId: string;
   onAnswer: (text: string, files: File[]) => Promise<boolean>;
 }) {
   const deadline = r.response_deadline ? formatValidUntil(r.response_deadline, locale) ?? formatDate(r.response_deadline) : '';
@@ -304,6 +318,8 @@ function RequestCard({
           minFiles={0}
           submitLabel={t('disputeHold.answer.submit')}
           busy={busy}
+          draftSpec={HOLD_ANSWER_DRAFT}
+          draftKey={formDraftKey(HOLD_ANSWER_DRAFT.form, draftUserId, r.id)}
           onSubmit={onAnswer}
         />
       )}
@@ -347,6 +363,8 @@ function DocumentTextForm({
   submitLabel,
   cancelLabel,
   busy,
+  draftSpec,
+  draftKey,
   onSubmit,
   onCancel,
 }: {
@@ -362,10 +380,24 @@ function DocumentTextForm({
   submitLabel: string;
   cancelLabel?: string;
   busy: boolean;
+  /** The text survives leaving the app (src/lib/useFormDraft.ts); the
+   *  chosen files cannot be kept on the device. */
+  draftSpec: FormDraftSpec;
+  draftKey: string;
   onSubmit: (text: string, files: File[]) => Promise<boolean>;
   onCancel?: () => void;
 }) {
   const [text, setText] = useState('');
+  const textField = draftSpec.fields[0];
+  const draft = useFormDraft({
+    spec: draftSpec,
+    key: draftKey,
+    values: { [textField]: text },
+    onRestore: (d) => {
+      const v = d[textField];
+      if (typeof v === 'string') setText(v);
+    },
+  });
   const [files, setFiles] = useState<File[]>([]);
   const [fileError, setFileError] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -400,6 +432,7 @@ function DocumentTextForm({
         <div className="text-[13px] font-semibold text-ink-900">{title}</div>
       </div>
       <p className="text-[12.5px] text-ink-600 leading-relaxed">{intro}</p>
+      {draft.restored && <DraftRestoredNote withFiles onDismiss={draft.dismissRestored} />}
       <FormField label={textLabel} required>
         <Textarea
           value={text}
@@ -452,7 +485,15 @@ function DocumentTextForm({
       </div>
       <div className="flex gap-2.5">
         {onCancel && (
-          <Button variant="secondary" className="flex-1" disabled={busy} onClick={onCancel}>
+          <Button
+            variant="secondary"
+            className="flex-1"
+            disabled={busy}
+            onClick={() => {
+              draft.clear();
+              onCancel();
+            }}
+          >
             {cancelLabel}
           </Button>
         )}
@@ -463,6 +504,7 @@ function DocumentTextForm({
           onClick={async () => {
             const ok = await onSubmit(trimmed, files);
             if (ok) {
+              draft.clear();
               setText('');
               setFiles([]);
             }

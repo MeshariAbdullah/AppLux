@@ -50,6 +50,7 @@ import {
   merchantSessionDraftKey,
   parseMerchantSessionDraft,
 } from '@/lib/merchantSessionDraft';
+import { useFlushOnHide } from '@/lib/useFormDraft';
 import {
   classifyNationalId,
   normalizeDigits,
@@ -509,6 +510,10 @@ export default function MerchantRentalSession() {
   });
   const [draftBanner, setDraftBanner] = useState<null | 'restored' | 'reverify'>(null);
   const draftRestoredRef = useRef(false);
+  /** While a restored "verified" claim is being re-confirmed by the
+   *  server, the stored draft is the truth: the screen still shows the
+   *  start step, and saving it would overwrite the step and the claim. */
+  const draftConfirmingRef = useRef(false);
   const clearDraft = () => {
     try {
       window.localStorage.removeItem(draftStorageKey);
@@ -552,6 +557,7 @@ export default function MerchantRentalSession() {
       setDraftBanner('restored');
       return;
     }
+    draftConfirmingRef.current = true;
     if (!supabaseAuth.configured) {
       // No server to confirm against (demo/dev) → verification state is
       // never trusted from storage: back to the verify step.
@@ -562,6 +568,7 @@ export default function MerchantRentalSession() {
     void (async () => {
       try {
         const renter = await checkRenterVerification(draft.mobile);
+        draftConfirmingRef.current = false;
         if (renter) {
           // Server-confirmed: the P0195 window is still open — restore
           // the verified state FROM THE SERVER PAYLOAD and, for later
@@ -616,6 +623,7 @@ export default function MerchantRentalSession() {
         setSession((s) => ({ ...s, step: 'verify' }));
         setDraftBanner('reverify');
       } catch {
+        draftConfirmingRef.current = false;
         // Status check unavailable (offline / RPC missing) → never
         // trust storage: verify step, form intact.
         setSession((s) => ({ ...s, step: 'verify' }));
@@ -625,24 +633,29 @@ export default function MerchantRentalSession() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draftStorageKey]);
 
-  // SAVE — debounced; clears itself once the offer is issued or the
-  // state returns to pristine.
-  useEffect(() => {
-    if (!draftRestoredRef.current) return;
-    const id = window.setTimeout(() => {
-      try {
-        const draft = buildMerchantSessionDraft(session, Date.now());
-        if (draft) {
-          window.localStorage.setItem(draftStorageKey, JSON.stringify(draft));
-        } else {
-          window.localStorage.removeItem(draftStorageKey);
-        }
-      } catch {
-        /* storage unavailable — degrade to in-memory only */
+  // SAVE — on every change (no debounce: a phone that switches app or
+  // locks the screen may freeze or discard the page before a timer
+  // fires), and once more when the page is hidden, left or frozen.
+  // Clears itself once the offer is issued or the state returns to
+  // pristine.
+  const saveDraftNow = (current: SessionState) => {
+    if (!draftRestoredRef.current || draftConfirmingRef.current) return;
+    try {
+      const draft = buildMerchantSessionDraft(current, Date.now());
+      if (draft) {
+        window.localStorage.setItem(draftStorageKey, JSON.stringify(draft));
+      } else {
+        window.localStorage.removeItem(draftStorageKey);
       }
-    }, 800);
-    return () => window.clearTimeout(id);
+    } catch {
+      /* storage unavailable — degrade to in-memory only */
+    }
+  };
+  useEffect(() => {
+    saveDraftNow(session);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session, draftStorageKey]);
+  useFlushOnHide(() => saveDraftNow(session));
   // --------------------------------------------------------------------
 
   const { data: myMerchantRow } = useCachedQuery(

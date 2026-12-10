@@ -36,6 +36,9 @@ import { isRentalFinalized } from '@/lib/format/rentalFinalization';
 import { useSensitiveFlow } from '@/lib/session/flowGuard';
 import { closureGuardErrorKey } from '@/lib/pendingContractWorkflows';
 import { objectionClaimReady, type ObjectionReason } from '@/lib/returnResponsePeriod';
+import { DAMAGE_CLAIM_DRAFT, formDraftKey } from '@/lib/formDraft';
+import { useFormDraft } from '@/lib/useFormDraft';
+import { DraftRestoredNote } from '@/components/system/DraftRestoredNote';
 import { useI18n, useT } from '@/lib/i18n';
 import { prepareEvidenceImage, PrepareImageError } from '@/lib/image/prepareEvidenceImage';
 import { useStore } from '@/lib/store';
@@ -264,6 +267,34 @@ export default function MerchantDamageNew() {
   // Session hardening: never idle-logout while the damage-case create
   // (+ evidence upload) is in flight (see src/lib/session/flowGuard.ts).
   useSensitiveFlow(submitting);
+
+  // Local draft (Product Owner, 2026-12-10): leaving the app — another
+  // app, a locked screen, a page the phone discarded — keeps the reason,
+  // the severity, the amount and the description. The photos are files
+  // and are not kept: the note says so.
+  const draftUserId = supabaseAuth.session?.user?.id ?? 'demo';
+  const claimDraft = useFormDraft({
+    spec: DAMAGE_CLAIM_DRAFT,
+    key: id ? formDraftKey(DAMAGE_CLAIM_DRAFT.form, draftUserId, id, objectionMode ? 'objection' : 'claim') : null,
+    values: { severity, objectionReason, claim, notes },
+    onRestore: (d) => {
+      if (typeof d.severity === 'string') setSeverity(d.severity as MerchantDamageSeverity);
+      if (typeof d.objectionReason === 'string') setObjectionReason(d.objectionReason as ObjectionReason);
+      if (typeof d.claim === 'string') {
+        setClaim(d.claim);
+        if (d.claim) setClaimTouched(true);
+      }
+      if (typeof d.notes === 'string') setNotes(d.notes);
+    },
+  });
+  const discardClaimDraft = () => {
+    claimDraft.clear();
+    setSeverity(null);
+    setObjectionReason(null);
+    setClaim('');
+    setClaimTouched(false);
+    setNotes('');
+  };
 
   // Free every preview object URL on unmount (no leaked native memory).
   const evidenceRef = useRef<EvidenceItem[]>(evidence);
@@ -566,6 +597,7 @@ export default function MerchantDamageNew() {
           );
         }
 
+        claimDraft.clear();
         navigate(`/merchant/damages/${created.id}`, { replace: true });
         return;
       } catch (err) {
@@ -624,6 +656,7 @@ export default function MerchantDamageNew() {
       evidence: evidence.map((e) => e.previewUrl),
     });
     if (created) {
+      claimDraft.clear();
       navigate(`/merchant/damages/${created.id}`, { replace: true });
     } else {
       setSubmitting(false);
@@ -641,6 +674,9 @@ export default function MerchantDamageNew() {
       <Screen padded={false} className="bg-canvas">
         <div className="container-page pt-5 pb-10 space-y-5">
           <form className="space-y-4" onSubmit={onSubmit} noValidate>
+            {claimDraft.restored && (
+              <DraftRestoredNote withFiles onDiscard={discardClaimDraft} onDismiss={claimDraft.dismissRestored} />
+            )}
             {/* M15 warning banner — opening a case halts the normal
                 return path; shown FIRST per the design. */}
             <div
@@ -757,6 +793,8 @@ export default function MerchantDamageNew() {
                     <button
                       key={o.key}
                       type="button"
+                      data-testid={`severity-${o.key}`}
+                      data-active={active ? 'true' : 'false'}
                       onClick={() => onSelectSeverity(o.key)}
                       className={cn(
                         'w-full text-start flex items-start gap-3 rounded-xl2 bg-white p-3.5 ring-1 transition-all',

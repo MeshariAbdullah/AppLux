@@ -73,8 +73,13 @@ export function RequireRole({
   }
   // Profile is loaded in the background after status flips to
   // 'authenticated'. Wait for it before evaluating the role — otherwise
-  // `actualRole` is null and the role check would falsely fail.
-  if (profileLoading) {
+  // `actualRole` is null and the role check would falsely fail. Only
+  // while NO profile is loaded: a refresh of the profile already on
+  // screen (a return to the app, a token refresh, an explicit refresh)
+  // must never swap the page for a spinner — that unmounts it and loses
+  // what the user typed. The provider clears the profile first when the
+  // user changes, so a stale role is never checked.
+  if (profileLoading && !profile) {
     return <RouteLoadingFallback />;
   }
   // Profile fetch failed (network, RLS, timeout). Hand off to RootRedirect

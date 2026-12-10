@@ -4157,9 +4157,7 @@
       "handoverEvidenceExists": "Not available: handover evidence is recorded for this contract (a receipt photo, a confirmation, a handover record or a return confirmation). Nothing may indicate that the item changed hands.",
       "nonHandoverObjected": "Not available: a party has objected to a non-handover closure of this contract.",
       "needsNonHandoverRequest": "Not available: the customer or the merchant must first have recorded a non-handover request for this contract.",
-      "noOpenDecision": "No cancellation decision is open for this contract.",
-      "openerCannotReject": "You opened this decision. A decision is reviewed by another administrator; you can withdraw it instead.",
-      "secondAdministratorRequired": "You opened this decision. \"Not handed over\" is approved by a second administrator, never by the one who opened it."
+      "noOpenDecision": "No cancellation decision is open for this contract."
     },
     "errors": {
       "adminOnly": "Only an administrator can take this step.",
@@ -4188,8 +4186,6 @@
       "returnEvidenceChanged": "The return evidence in storage is missing or is no longer what the merchant confirmed. The decision cannot proceed on changed evidence.",
       "decisionNotFound": "This cancellation decision was not found.",
       "decisionNotOpen": "This decision is no longer open — it was approved, rejected or withdrawn meanwhile. The page shows its present state.",
-      "openerOrParty": "The rejection was refused: you opened this decision or are a party to the contract. A decision is rejected by another administrator; the one who opened it can withdraw it.",
-      "secondAdministratorOrParty": "The approval was refused: you are a party to the contract, or you opened this \"not handed over\" decision. It is approved by a second administrator.",
       "cancellationOnlyByDecision": "A pending contract is cancelled only by the approval of a cancellation decision.",
       "evidenceAlreadyStored": "A file with this name is already stored. Add the file again and retry.",
       "evidenceUploadRefused": "The file was not accepted. Evidence can be added only by the merchant of a pending contract whose return is not yet confirmed.",
@@ -4208,7 +4204,7 @@
       "not_handed_over": {
         "title": "Finding: the item was not handed over",
         "short": "Not handed over",
-        "requires": "Only when nothing indicates a handover — no receipt photo, no confirmation, no handover record, no merchant declaration, no return confirmation — no party objected, and the customer or the merchant recorded a non-handover request. Two administrators: one opens, another approves."
+        "requires": "Only when nothing indicates a handover — no receipt photo, no confirmation, no handover record, no merchant declaration, no return confirmation — no party objected, and the customer or the merchant recorded a non-handover request. One administrator opens and approves."
       },
       "handed_over_and_returned": {
         "title": "Finding: the item was handed over and came back",
@@ -4286,8 +4282,7 @@
         "title": "Cancellation decision",
         "body": "A contract past its deadline is cancelled only by a recorded decision: opened with a finding and an administrator-only basis, then approved, rejected or withdrawn. No party can cancel alone, and approvals never stand in for evidence.",
         "rule": {
-          "1": "One impartial administrator: the administrator who opens this decision may also approve it, because the finding rests on the merchant's confirmed return. Only another administrator can reject it.",
-          "2": "Two administrators: the administrator who opens this decision can neither approve nor reject it — only withdraw it. A second administrator approves or rejects."
+          "1": "One administrator: the administrator who opens this decision may also approve or reject it. Every step is recorded with the administrator, the time and the reason."
         },
         "approveCta": "Approve — cancel the contract",
         "rejectCta": "Reject the decision",
@@ -4625,5 +4620,11 @@
       "outcome": "The attempt ended in",
       "contract": "Contract"
     }
+  },
+  "formDraft": {
+    "restored": "Your entries were restored.",
+    "restoredFiles": "Your entries were restored. Photos and documents are not kept on the device — add them again.",
+    "discard": "Clear",
+    "dismiss": "Dismiss"
   }
 }

@@ -166,6 +166,9 @@ function ConfiguredProvider({ children }: { children: ReactNode }) {
   // (rapid logout/login, token refresh, multi-tab) can't overwrite the
   // current user's data.
   const loadIdRef = useRef(0);
+  /** The user whose profile is on screen now (null: none loaded). A
+   *  session event for this same user refreshes silently. */
+  const profileUserRef = useRef<string | null>(null);
 
   /**
    * Fetch the profile — required for role-based routing. NOT awaited
@@ -174,8 +177,13 @@ function ConfiguredProvider({ children }: { children: ReactNode }) {
    * 10s timeout converts a hung Supabase request into a visible error
    * (caught here, surfaced by RootRedirect via `profileError`).
    */
-  const loadProfile = useCallback(async (userId: string, loadId: number) => {
-    setProfileLoading(true);
+  const loadProfile = useCallback(async (userId: string, loadId: number, silent = false) => {
+    // Silent: the same user's profile is already on screen (the app came
+    // back to the foreground and supabase-js re-announced the session).
+    // Nothing flips to "loading" — a guard that waits on profileLoading
+    // would otherwise unmount the page the user is in, and with it every
+    // field they typed — and a failed refresh keeps what is shown.
+    if (!silent) setProfileLoading(true);
     try {
       const p = await withTimeout(
         fetchProfile(userId),
@@ -185,15 +193,18 @@ function ConfiguredProvider({ children }: { children: ReactNode }) {
       if (loadIdRef.current !== loadId) return null; // superseded
       setProfile(p);
       setProfileError(null);
+      profileUserRef.current = p ? userId : null;
       return p;
     } catch (err) {
       if (loadIdRef.current !== loadId) return null;
-      logEvent('rpc_failure', 'warn', { op: 'load_profile' }, err);
+      logEvent('rpc_failure', 'warn', { op: 'load_profile', silent }, err);
+      if (silent) return null;
       setProfile(null);
+      profileUserRef.current = null;
       setProfileError(err instanceof Error ? err : new Error('Profile load failed'));
       return null;
     } finally {
-      if (loadIdRef.current === loadId) setProfileLoading(false);
+      if (!silent && loadIdRef.current === loadId) setProfileLoading(false);
     }
   }, []);
 
@@ -202,18 +213,18 @@ function ConfiguredProvider({ children }: { children: ReactNode }) {
    * merchants and admins never do. We do not block status='authenticated'
    * on this. Errors here are logged but do NOT pollute profileError.
    */
-  const loadEligibility = useCallback(async (userId: string, loadId: number) => {
-    setEligibilityLoading(true);
+  const loadEligibility = useCallback(async (userId: string, loadId: number, silent = false) => {
+    if (!silent) setEligibilityLoading(true);
     try {
       const e = await fetchEligibility(userId);
       if (loadIdRef.current !== loadId) return;
       setEligibility(e);
     } catch (err) {
       if (loadIdRef.current !== loadId) return;
-      logEvent('rpc_failure', 'warn', { op: 'load_eligibility', nonFatal: true }, err);
-      setEligibility(null);
+      logEvent('rpc_failure', 'warn', { op: 'load_eligibility', nonFatal: true, silent }, err);
+      if (!silent) setEligibility(null);
     } finally {
-      if (loadIdRef.current === loadId) setEligibilityLoading(false);
+      if (!silent && loadIdRef.current === loadId) setEligibilityLoading(false);
     }
   }, []);
 
@@ -228,6 +239,7 @@ function ConfiguredProvider({ children }: { children: ReactNode }) {
     (userId: string | null) => {
       const myLoad = ++loadIdRef.current;
       if (!userId) {
+        profileUserRef.current = null;
         setProfile(null);
         setProfileError(null);
         setProfileLoading(false);
@@ -235,8 +247,19 @@ function ConfiguredProvider({ children }: { children: ReactNode }) {
         setEligibilityLoading(false);
         return;
       }
-      void loadProfile(userId, myLoad);
-      void loadEligibility(userId, myLoad);
+      // The same user, profile already loaded (a return to the
+      // foreground, a token refresh): refresh in the background and keep
+      // the page as it is.
+      const silent = profileUserRef.current === userId;
+      if (!silent && profileUserRef.current !== null) {
+        // Another user: nothing of the previous one may be shown while
+        // the new profile loads.
+        profileUserRef.current = null;
+        setProfile(null);
+        setEligibility(null);
+      }
+      void loadProfile(userId, myLoad, silent);
+      void loadEligibility(userId, myLoad, silent);
     },
     [loadProfile, loadEligibility],
   );
@@ -274,6 +297,7 @@ function ConfiguredProvider({ children }: { children: ReactNode }) {
         setStatus('authenticated');
       } else {
         loadIdRef.current += 1;
+        profileUserRef.current = null;
         setProfile(null);
         setProfileError(null);
         setProfileLoading(false);
@@ -329,6 +353,7 @@ function ConfiguredProvider({ children }: { children: ReactNode }) {
     const userId = session?.user.id ?? null;
     const myLoad = ++loadIdRef.current;
     if (!userId) {
+      profileUserRef.current = null;
       setProfile(null);
       setProfileError(null);
       setProfileLoading(false);
